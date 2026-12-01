@@ -377,39 +377,38 @@ class DashboardViewModel @Inject constructor(
                     history = emptyList()
                 )
 
-                if (!snapshot.currency.hasLoaded) {
-                    flowOf(initialStructural)
-                } else {
-                    transactionUseCases.observeHistoryWithBalances(
-                        profileId = profileId,
-                        filter = TransactionFilter(),
-                        baseCurrency = snapshot.currency.baseCode,
-                        exchangeRates = snapshot.currency.rates,
-                        limit = DASHBOARD_TRANSACTION_FEED_LIMIT
-                    )
-                        .map { result: Result<List<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>> ->
-                            val transactionsWithBalance = result.getOrNull() ?: emptyList()
+                // No hasLoaded gate: CurrencyService already degrades to the unconverted amount
+                // when a rate is missing, so transactions must still show up before rates are ever
+                // fetched (fresh install, or FX conversion disabled).
+                transactionUseCases.observeHistoryWithBalances(
+                    profileId = profileId,
+                    filter = TransactionFilter(),
+                    baseCurrency = snapshot.currency.baseCode,
+                    exchangeRates = snapshot.currency.rates,
+                    limit = DASHBOARD_TRANSACTION_FEED_LIMIT
+                )
+                    .map { result: Result<List<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>> ->
+                        val transactionsWithBalance = result.getOrNull() ?: emptyList()
 
-                            val visibleGroups = TimelineService.getGroupedData(
-                                transactions = transactionsWithBalance.take(20),
-                                absoluteHistory = transactionsWithBalance,
-                                groupingType = TransactionGroupingType.BY_DAY,
-                                accounts = snapshot.accounts,
-                                categories = snapshot.categories,
-                                allTags = emptyList(),
-                                baseCurrency = snapshot.currency.baseCode,
-                                exchangeRates = snapshot.currency.rates,
-                                linkedTransactionIds = snapshot.links
-                            )
-                            StructuralState(
-                                snapshot,
-                                CategoryHierarchyCache.build(snapshot.categories),
-                                visibleGroups,
-                                transactionsWithBalance
-                            )
-                        }
-                        .onStart { emit(initialStructural) }
-                }
+                        val visibleGroups = TimelineService.getGroupedData(
+                            transactions = transactionsWithBalance.take(20),
+                            absoluteHistory = transactionsWithBalance,
+                            groupingType = TransactionGroupingType.BY_DAY,
+                            accounts = snapshot.accounts,
+                            categories = snapshot.categories,
+                            allTags = emptyList(),
+                            baseCurrency = snapshot.currency.baseCode,
+                            exchangeRates = snapshot.currency.rates,
+                            linkedTransactionIds = snapshot.links
+                        )
+                        StructuralState(
+                            snapshot,
+                            CategoryHierarchyCache.build(snapshot.categories),
+                            visibleGroups,
+                            transactionsWithBalance
+                        )
+                    }
+                    .onStart { emit(initialStructural) }
             }
 
             // 2. Metadata Pipeline

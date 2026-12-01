@@ -33,9 +33,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
@@ -94,7 +96,9 @@ import com.osscabinet.ossWallet.ui.components.AeonTopBarNavTitlePill
 import com.osscabinet.ossWallet.ui.components.AeonTopBarSection
 import com.osscabinet.ossWallet.ui.components.aeonHazeSource
 import com.osscabinet.ossWallet.ui.components.entry.EntryEditorialInput
+import com.osscabinet.ossWallet.ui.components.entry.EntrySwitchRow
 import com.osscabinet.ossWallet.ui.components.scrollBottomPadding
+import androidx.compose.material3.TextButton
 import com.osscabinet.ossWallet.ui.screens.settings.PassphraseEntryDialog
 import com.osscabinet.ossWallet.ui.theme.AeonTheme
 import com.osscabinet.ossWallet.ui.theme.AppColors
@@ -465,7 +469,7 @@ fun OnboardingContent(
     uiState: OnboardingState,
     onEvent: (OnboardingEvent) -> Unit,
 ) {
-    val totalSteps = if (uiState.showDebugSeedStep) 5 else 4
+    val totalSteps = if (uiState.showDebugSeedStep) 6 else 5
     val pagerState = rememberPagerState { totalSteps }
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -717,7 +721,16 @@ fun OnboardingContent(
                                     }
                                 )
 
-                                3 -> AppearanceStep(
+                                3 -> FxRatesStep(
+                                    enableLiveRates = uiState.enableLiveRates,
+                                    isFetchingLiveRates = uiState.isFetchingLiveRates,
+                                    liveRatesFetchError = uiState.liveRatesFetchError,
+                                    onLiveRatesToggled = {
+                                        onEvent(OnboardingEvent.LiveRatesToggled(it))
+                                    }
+                                )
+
+                                4 -> AppearanceStep(
                                     selectedTheme = uiState.selectedTheme,
                                     onThemeSelected = { onEvent(OnboardingEvent.ThemeSelected(it)) },
                                     selectedPrecision = uiState.decimalPrecision,
@@ -1325,6 +1338,136 @@ private fun CurrencyTile(
 }
 
 @Composable
+private fun FxRatesStep(
+    enableLiveRates: Boolean,
+    isFetchingLiveRates: Boolean,
+    liveRatesFetchError: String?,
+    onLiveRatesToggled: (Boolean) -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val isSmallScreen = configuration.screenWidthDp < 360
+    val uiScale = AeonTheme.uiScale
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+        StepHeader(
+            icon = Icons.Rounded.CloudSync,
+            title = "Live Currency Rates",
+            description = "Fetches real exchange rates from the internet so balances in different currencies convert correctly."
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = AppColors.cardSurface,
+            border = BorderStroke(0.5.dp, AppColors.divider.copy(alpha = 0.15f))
+        ) {
+            Column {
+                EntrySwitchRow(
+                    label = "Enable live currency conversion?",
+                    subtitle = "Off by default — amounts will show in their original currency " +
+                        "without conversion. You can change this anytime in Settings.",
+                    checked = enableLiveRates,
+                    onCheckedChange = onLiveRatesToggled,
+                    enabled = !isFetchingLiveRates,
+                    icon = Icons.Rounded.CloudSync
+                )
+
+                if (isFetchingLiveRates) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = AeonTheme.dimensions.cardPadding,
+                                vertical = AeonTheme.dimensions.spacingSm
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = AppColors.primary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(scaledDp(8f, uiScale)))
+                        Text(
+                            "Fetching live exchange rates…",
+                            style = AppTextStyles.caption,
+                            color = AppColors.contentSecondary
+                        )
+                    }
+                }
+
+                if (liveRatesFetchError != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = AeonTheme.dimensions.cardPadding,
+                                vertical = AeonTheme.dimensions.spacingSm
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(scaledDp(8f, uiScale)))
+                        Text(
+                            text = liveRatesFetchError,
+                            style = AppTextStyles.caption,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { onLiveRatesToggled(true) }) {
+                            Text("RETRY")
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(
+            modifier = Modifier.height(
+                if (isSmallScreen) scaledDp(16f, uiScale) else scaledDp(24f, uiScale)
+            )
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = AppColors.recessedSurface.copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    if (isSmallScreen) scaledDp(12f, uiScale) else scaledDp(16f, uiScale)
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = AppColors.primary,
+                    modifier = Modifier.size(if (isSmallScreen) 14.dp else 16.dp)
+                )
+                Spacer(modifier = Modifier.width(scaledDp(8f, uiScale)))
+                Text(
+                    text = "This is optional. You can turn live conversion on or off anytime from Settings.",
+                    style = AppTextStyles.caption,
+                    color = AppColors.contentSecondary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(scrollBottomPadding()))
+    }
+}
+
+@Composable
 private fun AppearanceStep(
     selectedTheme: String,
     onThemeSelected: (String) -> Unit,
@@ -1613,6 +1756,21 @@ fun CurrenciesStepPreview() {
 
 @Preview(showBackground = true)
 @Composable
+fun FxRatesStepPreview() {
+    OssWalletTheme {
+        Box(modifier = Modifier.padding(AeonTheme.dimensions.spacingXl)) {
+            FxRatesStep(
+                enableLiveRates = false,
+                isFetchingLiveRates = false,
+                liveRatesFetchError = null,
+                onLiveRatesToggled = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
 fun AppearanceStepPreview() {
     OssWalletTheme {
         Box(modifier = Modifier.padding(AeonTheme.dimensions.spacingXl)) {
@@ -1714,6 +1872,25 @@ fun OnboardingSmallScreenProviderPreview() {
                 selectedProviderId = "exchangerate-api",
                 availableProviders = providers,
                 onProviderSelected = {}
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Small Screen Onboarding - FX Rates",
+    device = "spec:width=320dp,height=533dp",
+    showBackground = true
+)
+@Composable
+fun OnboardingSmallScreenFxRatesPreview() {
+    OssWalletTheme {
+        Box(modifier = Modifier.padding(AeonTheme.dimensions.spacingXl)) {
+            FxRatesStep(
+                enableLiveRates = true,
+                isFetchingLiveRates = false,
+                liveRatesFetchError = "Network unreachable",
+                onLiveRatesToggled = {}
             )
         }
     }

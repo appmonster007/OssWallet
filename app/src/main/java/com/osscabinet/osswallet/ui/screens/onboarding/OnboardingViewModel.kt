@@ -10,6 +10,7 @@ import com.osscabinet.ossWallet.data.seed.SeedingConfig
 import com.osscabinet.ossWallet.domain.model.Profile
 import com.osscabinet.ossWallet.domain.repository.BackupRepository
 import com.osscabinet.ossWallet.domain.repository.BackupType
+import com.osscabinet.ossWallet.domain.repository.CurrencyRepository
 import com.osscabinet.ossWallet.domain.repository.ProfileRepository
 import com.osscabinet.ossWallet.domain.repository.SettingsRepository
 import com.osscabinet.ossWallet.domain.service.currency.provider.CurrencyMetadata
@@ -48,7 +49,10 @@ data class OnboardingState(
     val showDebugSeedStep: Boolean = false,
     val isSeeding: Boolean = false,
     val isImporting: Boolean = false,
-    val importError: String? = null
+    val importError: String? = null,
+    val enableLiveRates: Boolean = false,
+    val isFetchingLiveRates: Boolean = false,
+    val liveRatesFetchError: String? = null
 )
 
 sealed class OnboardingEvent {
@@ -60,6 +64,7 @@ sealed class OnboardingEvent {
     data class ThemeSelected(val theme: String) : OnboardingEvent()
     data class PrecisionSelected(val precision: Int) : OnboardingEvent()
     data class ShortlistedCurrenciesChanged(val currencies: Set<String>) : OnboardingEvent()
+    data class LiveRatesToggled(val enabled: Boolean) : OnboardingEvent()
     object CompleteOnboarding : OnboardingEvent()
     object SeedDataRequested : OnboardingEvent()
     data class ImportBackupRequested(
@@ -75,6 +80,7 @@ class OnboardingViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val providerRegistry: ExchangeRateProviderRegistry,
+    private val currencyRepository: CurrencyRepository,
     private val database: AppDatabase,
     private val settingsDataStore: SettingsDataStore,
     private val backupRepository: BackupRepository,
@@ -156,6 +162,10 @@ class OnboardingViewModel @Inject constructor(
                 _uiState.update { it.copy(shortlistedCurrencies = event.currencies + it.selectedCurrency) }
             }
 
+            is OnboardingEvent.LiveRatesToggled -> {
+                onLiveRatesToggled(event.enabled)
+            }
+
             is OnboardingEvent.ThemeSelected -> {
                 _uiState.update { it.copy(selectedTheme = event.theme) }
                 viewModelScope.launch {
@@ -173,6 +183,42 @@ class OnboardingViewModel @Inject constructor(
 
             OnboardingEvent.SeedDataRequested -> {
                 seedData()
+            }
+        }
+    }
+
+    /**
+     * The only place in onboarding that touches the network. Nothing here runs automatically —
+     * it fires solely in response to the user explicitly flipping the toggle on [FxRatesStep],
+     * per the F-Droid reviewer requirement that no network connection happen as a side effect
+     * (gitlab.com/fdroid/fdroiddata MR 55133, note 4203743876). Turning the toggle back off is a
+     * pure local preference change with no network call.
+     */
+    private fun onLiveRatesToggled(enabled: Boolean) {
+        _uiState.update { it.copy(enableLiveRates = enabled, liveRatesFetchError = null) }
+
+        if (!enabled) {
+            viewModelScope.launch {
+                settingsRepository.saveAutoUpdateRates(false)
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isFetchingLiveRates = true, liveRatesFetchError = null) }
+            try {
+                val baseCurrency = _uiState.value.selectedCurrency
+                val rates = currencyRepository.fetchFreshRates(baseCurrency)
+                currencyRepository.saveRates(baseCurrency, rates)
+                settingsRepository.saveAutoUpdateRates(true)
+                _uiState.update { it.copy(isFetchingLiveRates = false, liveRatesFetchError = null) }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isFetchingLiveRates = false,
+                        liveRatesFetchError = e.message ?: "Failed to fetch exchange rates"
+                    )
+                }
             }
         }
     }

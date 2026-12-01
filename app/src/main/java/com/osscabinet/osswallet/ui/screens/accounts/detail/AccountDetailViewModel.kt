@@ -188,56 +188,55 @@ class AccountDetailViewModel @Inject constructor(
                     version = domain.version
                 )
 
-                if (!config.hasLoadedRates) {
-                    kotlinx.coroutines.flow.flowOf(initialSuccess)
-                } else {
-                    transactionUseCases.observeHistoryWithBalances(
-                        profileId = profileId,
-                        filter = TransactionFilter(
-                            accountIds = setOf(accountId),
-                            timelineRange = TimelineRange.AllTime(excludeFuture = false)
-                        ),
-                        baseCurrency = config.baseCurrency,
-                        exchangeRates = config.rates
-                    ).map { result ->
-                        val absoluteTransactionsWithBalance = result.getOrNull()
-                            ?: emptyList<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>()
+                // No hasLoadedRates gate: CurrencyService already degrades to the unconverted
+                // amount when a rate is missing, so transactions must still show up before rates
+                // are ever fetched (fresh install, or FX conversion disabled).
+                transactionUseCases.observeHistoryWithBalances(
+                    profileId = profileId,
+                    filter = TransactionFilter(
+                        accountIds = setOf(accountId),
+                        timelineRange = TimelineRange.AllTime(excludeFuture = false)
+                    ),
+                    baseCurrency = config.baseCurrency,
+                    exchangeRates = config.rates
+                ).map { result ->
+                    val absoluteTransactionsWithBalance = result.getOrNull()
+                        ?: emptyList<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>()
 
-                        // Filtered transactions for the list tab
-                        val filteredTransactionsWithBalance =
-                            TransactionFilterService.filterTransactionsWithBalance(
-                                absoluteTransactionsWithBalance,
-                                config.filter
-                            )
-
-                        val listState = TimelineService.getGroupedData(
-                            transactions = filteredTransactionsWithBalance,
-                            absoluteHistory = absoluteTransactionsWithBalance,
-                            groupingType = config.settings.groupBy,
-                            accounts = domain.accounts,
-                            categories = domain.categories,
-                            allTags = domain.tags,
-                            baseCurrency = config.baseCurrency,
-                            exchangeRates = config.rates,
-                            linkedTransactionIds = domain.links
-                        ).let { TransactionListState(groups = it, isEmpty = it.isEmpty()) }
-
-                        AccountDetailUiState.Success(
-                            profileId = profileId,
-                            account = account,
-                            listState = listState,
-                            allCategories = domain.categories,
-                            allTags = domain.tags,
-                            baseCurrency = config.baseCurrency,
-                            exchangeRates = config.rates,
-                            showPlannedPayments = config.settings.showPlannedPayments,
-                            useNoteAsHeader = config.settings.useNoteAsHeader,
-                            currentFilter = config.filter,
-                            version = domain.version
+                    // Filtered transactions for the list tab
+                    val filteredTransactionsWithBalance =
+                        TransactionFilterService.filterTransactionsWithBalance(
+                            absoluteTransactionsWithBalance,
+                            config.filter
                         )
-                    }
-                    .onStart { emit(initialSuccess) }
+
+                    val listState = TimelineService.getGroupedData(
+                        transactions = filteredTransactionsWithBalance,
+                        absoluteHistory = absoluteTransactionsWithBalance,
+                        groupingType = config.settings.groupBy,
+                        accounts = domain.accounts,
+                        categories = domain.categories,
+                        allTags = domain.tags,
+                        baseCurrency = config.baseCurrency,
+                        exchangeRates = config.rates,
+                        linkedTransactionIds = domain.links
+                    ).let { TransactionListState(groups = it, isEmpty = it.isEmpty()) }
+
+                    AccountDetailUiState.Success(
+                        profileId = profileId,
+                        account = account,
+                        listState = listState,
+                        allCategories = domain.categories,
+                        allTags = domain.tags,
+                        baseCurrency = config.baseCurrency,
+                        exchangeRates = config.rates,
+                        showPlannedPayments = config.settings.showPlannedPayments,
+                        useNoteAsHeader = config.settings.useNoteAsHeader,
+                        currentFilter = config.filter,
+                        version = domain.version
+                    )
                 }
+                .onStart { emit(initialSuccess) }
             }
         }
         .stateIn(

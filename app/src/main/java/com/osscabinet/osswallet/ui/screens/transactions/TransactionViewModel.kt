@@ -238,28 +238,23 @@ class TransactionViewModel @Inject constructor(
     val absoluteTransactionsWithBalance: StateFlow<List<TransactionWithBalance>> =
         settingsRepository.currentProfileId
             .flatMapLatest { profileId: Int ->
-                combine(
-                    baseCurrency,
-                    exchangeRates,
-                    computationRepository.hasLoadedExchangeRates
-                ) { base, rates, loaded -> Triple(base, rates, loaded) }
+                combine(baseCurrency, exchangeRates) { base, rates -> base to rates }
                     .distinctUntilChanged()
-                    .flatMapLatest { (base: String, rates: ExchangeRateSnapshot, loaded: Boolean) ->
-                        if (!loaded) {
-                            kotlinx.coroutines.flow.flowOf(emptyList<TransactionWithBalance>())
-                        } else {
-                            transactionUseCases.observeHistoryWithBalances(
-                                profileId = profileId,
-                                filter = TransactionFilter(
-                                    timelineRange = TimelineRange.AllTime(
-                                        excludeFuture = false
-                                    )
-                                ),
-                                baseCurrency = base,
-                                exchangeRates = rates
-                            ).map { result: Result<List<TransactionWithBalance>> ->
-                                result.getOrNull() ?: emptyList<TransactionWithBalance>()
-                            }
+                    .flatMapLatest { (base: String, rates: ExchangeRateSnapshot) ->
+                        // No hasLoadedExchangeRates gate: CurrencyService already degrades to the
+                        // unconverted amount when a rate is missing, so transactions must still show
+                        // up before rates are ever fetched (fresh install, or FX conversion disabled).
+                        transactionUseCases.observeHistoryWithBalances(
+                            profileId = profileId,
+                            filter = TransactionFilter(
+                                timelineRange = TimelineRange.AllTime(
+                                    excludeFuture = false
+                                )
+                            ),
+                            baseCurrency = base,
+                            exchangeRates = rates
+                        ).map { result: Result<List<TransactionWithBalance>> ->
+                            result.getOrNull() ?: emptyList<TransactionWithBalance>()
                         }
                     }
                     .flowOn(kotlinx.coroutines.Dispatchers.Default)

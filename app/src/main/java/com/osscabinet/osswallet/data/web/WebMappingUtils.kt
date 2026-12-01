@@ -568,19 +568,22 @@ internal fun CreateFilterRequest.toTransactionFilter(): TransactionFilter {
         isNoteRegex = isNoteRegex,
         queryPayee = queryPayee,
         isPayeeRegex = isPayeeRegex,
-        categoryIds = categoryIds.toSet(),
-        accountIds = accountIds.toSet(),
+        // The DTO's list fields default to an empty list when the API caller omits them;
+        // TransactionFilter uses null (not emptySet()) to mean "unconstrained", so an
+        // omitted/empty list must map to null here, not to an explicit "match nothing".
+        categoryIds = categoryIds.toSet().ifEmpty { null },
+        accountIds = accountIds.toSet().ifEmpty { null },
         paymentMethods = paymentMethods.mapNotNull { m ->
             PaymentMethod.entries.find { it.name.equals(m, ignoreCase = true) }
-        }.toSet(),
+        }.toSet().ifEmpty { null },
         transactionTypes = transactionTypes.mapNotNull { t ->
             TransactionType.entries.find { it.name.equals(t, ignoreCase = true) }
-        }.toSet(),
-        currencies = currencies.toSet(),
-        tags = tags.toSet(),
+        }.toSet().ifEmpty { null },
+        currencies = currencies.toSet().ifEmpty { null },
+        tags = tags.toSet().ifEmpty { null },
         statuses = statuses.mapNotNull { s ->
             TransactionStatus.entries.find { it.name.equals(s, ignoreCase = true) }
-        }.toSet(),
+        }.toSet().ifEmpty { null },
         minAmount = minAmount?.let { BigDecimal.valueOf(it) },
         maxAmount = maxAmount?.let { BigDecimal.valueOf(it) },
         hasWarranty = hasWarranty
@@ -684,19 +687,22 @@ internal fun CardFilterUpdateDto.toDomain(): TransactionFilter {
         timelineRange = timelineRange,
         queryNote = queryNote,
         queryPayee = queryPayee,
-        categoryIds = categoryIds.toSet(),
-        accountIds = accountIds.toSet(),
+        // Same boundary conversion as CreateFilterRequest.toTransactionFilter above: the DTO's
+        // list fields default to empty when the caller omits them, which must map to null
+        // (unconstrained), not to an explicit "match nothing".
+        categoryIds = categoryIds.toSet().ifEmpty { null },
+        accountIds = accountIds.toSet().ifEmpty { null },
         transactionTypes = transactionTypes.mapNotNull { t ->
             TransactionType.entries.find { it.name.equals(t, ignoreCase = true) }
-        }.toSet(),
-        currencies = currencies.toSet(),
-        tags = tags.toSet(),
+        }.toSet().ifEmpty { null },
+        currencies = currencies.toSet().ifEmpty { null },
+        tags = tags.toSet().ifEmpty { null },
         statuses = statuses.mapNotNull { s ->
             TransactionStatus.entries.find { it.name.equals(s, ignoreCase = true) }
-        }.toSet(),
+        }.toSet().ifEmpty { null },
         paymentMethods = paymentMethods.mapNotNull { m ->
             PaymentMethod.entries.find { it.name.equals(m, ignoreCase = true) }
-        }.toSet(),
+        }.toSet().ifEmpty { null },
         minAmount = minAmount?.let { BigDecimal.valueOf(it) },
         maxAmount = maxAmount?.let { BigDecimal.valueOf(it) }
     )

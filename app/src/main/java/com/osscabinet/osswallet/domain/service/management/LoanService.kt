@@ -237,14 +237,16 @@ object LoanService {
         } else loan.categoryIds
 
         return TransactionFilter(
-            categoryIds = expandedCategoryIds,
-            tags = loan.tags,
-            accountIds = if (loan.linkedAccountId.isBlank()) emptySet() else setOf(loan.linkedAccountId),
-            paymentMethods = loan.paymentMethods,
-            statuses = loan.statuses,
-            currencies = loan.currencies,
-            transactionTypes = loan.trackTypes,
-            linkedTransactionIds = loan.linkedTransactionIds,
+            // Loan's own set fields use emptySet() to mean "unscoped" (all values match);
+            // TransactionFilter uses null for that, so an empty Loan set maps to null here.
+            categoryIds = expandedCategoryIds.ifEmpty { null },
+            tags = loan.tags.ifEmpty { null },
+            accountIds = if (loan.linkedAccountId.isBlank()) null else setOf(loan.linkedAccountId),
+            paymentMethods = loan.paymentMethods.ifEmpty { null },
+            statuses = loan.statuses.ifEmpty { null },
+            currencies = loan.currencies.ifEmpty { null },
+            transactionTypes = loan.trackTypes.ifEmpty { null },
+            linkedTransactionIds = loan.linkedTransactionIds.ifEmpty { null },
             timelineRange = loan.timelineRange
         ).let { loan.advanced.applyTo(it) }
     }

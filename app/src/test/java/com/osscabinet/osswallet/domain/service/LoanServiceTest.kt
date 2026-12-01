@@ -7,6 +7,7 @@ import com.osscabinet.ossWallet.domain.model.LoanStatus
 import com.osscabinet.ossWallet.domain.model.LoanType
 import com.osscabinet.ossWallet.domain.service.management.LoanService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -167,6 +168,23 @@ class LoanServiceTest {
         assertEquals("repay", filter.queryNote)
         assertEquals(0, BigDecimal("10").compareTo(filter.minAmount))
         assertEquals(false, filter.matchAllTags)
+    }
+
+    @Test
+    fun `loan filter maps unscoped fields to null, not emptySet, so it matches everything`() {
+        // Loan's own set fields default to emptySet() meaning "unscoped"; TransactionFilter
+        // uses null for that. Leaving any of these as emptySet() here would make the filter
+        // match zero transactions instead of all of them.
+        val loan = makeLoan()
+        val filter = LoanService.buildTransactionFilter(loan)
+        assertNull(filter.categoryIds)
+        assertNull(filter.tags)
+        assertNull(filter.accountIds)
+        assertNull(filter.paymentMethods)
+        assertNull(filter.statuses)
+        assertNull(filter.currencies)
+        assertNull(filter.transactionTypes)
+        assertNull(filter.linkedTransactionIds)
     }
 
     @Test

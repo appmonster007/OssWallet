@@ -110,4 +110,28 @@ class TransactionFilterTest {
         assertEquals(partial, methods)
         assertEquals(partial, methods.orAll(all))
     }
+
+    @Test fun `overlayWith a set field replaces, not unions with, the base filter's value`() {
+        val base = TransactionFilter(accountIds = setOf("accX"))
+        val next = TransactionFilter(accountIds = setOf("accY"))
+        assertEquals(setOf("accY"), base.overlayWith(next).accountIds)
+    }
+
+    @Test fun `overlayWith an explicit empty set field fully replaces a non-empty base value`() {
+        val base = TransactionFilter(accountIds = setOf("accX"))
+        val next = TransactionFilter(accountIds = emptySet())
+        assertEquals(emptySet<String>(), base.overlayWith(next).accountIds)
+    }
+
+    @Test fun `overlayWith a null field keeps the base filter's value`() {
+        val base = TransactionFilter(accountIds = setOf("accX"))
+        val next = TransactionFilter(accountIds = null)
+        assertEquals(setOf("accX"), base.overlayWith(next).accountIds)
+    }
+
+    @Test fun `overlayWith always takes the later timelineRange`() {
+        val base = TransactionFilter(timelineRange = com.osscabinet.ossWallet.domain.model.timeline.TimelineRange.AllTime())
+        val next = TransactionFilter(timelineRange = com.osscabinet.ossWallet.domain.model.timeline.TimelineRange.ThisPeriod(com.osscabinet.ossWallet.domain.model.timeline.ThisPeriodType.MONTH))
+        assertEquals(next.timelineRange, base.overlayWith(next).timelineRange)
+    }
 }

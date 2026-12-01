@@ -72,6 +72,38 @@ private fun <T> mergeSets(base: Set<T>?, other: Set<T>?): Set<T>? {
 }
 
 /**
+ * Layers [next] over this filter: a field [next] explicitly sets (non-null, or non-null-tags
+ * for [TransactionFilter.matchAllTags]) replaces this filter's value outright; a field [next]
+ * leaves at its unset default keeps this filter's value. Unlike [merge] — which *narrows* two
+ * filters together via set intersection, for scoping a card's own filter against what a screen
+ * inherits — this is for layering an always-present preset/base filter with a later, complete
+ * snapshot of the user's own edits, where the later snapshot must be able to fully replace
+ * anything the earlier layer set (clearing a field, or picking a disjoint value), not just add
+ * to it. Used by FilterManager to fold its layers together in insertion order.
+ */
+fun TransactionFilter.overlayWith(next: TransactionFilter): TransactionFilter = copy(
+    timelineRange = next.timelineRange,
+    queryNote = next.queryNote ?: queryNote,
+    isNoteRegex = if (next.queryNote != null) next.isNoteRegex else isNoteRegex,
+    queryPayee = next.queryPayee ?: queryPayee,
+    isPayeeRegex = if (next.queryPayee != null) next.isPayeeRegex else isPayeeRegex,
+    categoryIds = next.categoryIds ?: categoryIds,
+    accountIds = next.accountIds ?: accountIds,
+    paymentMethods = next.paymentMethods ?: paymentMethods,
+    hasWarranty = next.hasWarranty ?: hasWarranty,
+    warrantyExpirationStart = next.warrantyExpirationStart ?: warrantyExpirationStart,
+    warrantyExpirationEnd = next.warrantyExpirationEnd ?: warrantyExpirationEnd,
+    minAmount = next.minAmount ?: minAmount,
+    maxAmount = next.maxAmount ?: maxAmount,
+    transactionTypes = next.transactionTypes ?: transactionTypes,
+    currencies = next.currencies ?: currencies,
+    statuses = next.statuses ?: statuses,
+    tags = next.tags ?: tags,
+    matchAllTags = if (next.tags != null) next.matchAllTags else matchAllTags,
+    linkedTransactionIds = next.linkedTransactionIds ?: linkedTransactionIds,
+)
+
+/**
  * "Select all" collapses to null (unconstrained); every other selection — including an
  * explicit empty set from "deselect all" — is stored exactly as chosen.
  */

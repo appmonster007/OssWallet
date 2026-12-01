@@ -461,14 +461,14 @@ class TransactionViewModel @Inject constructor(
 
     fun setRecordsAccountFilter(accountId: String?) {
         val current = getActiveManager().mergedFilter.value
-        val newIds = if (accountId == null) emptySet() else setOf(accountId)
+        val newIds = if (accountId == null) null else setOf(accountId)
         if (current.accountIds == newIds) return
         updateRecordsFilter(current.copy(accountIds = newIds))
     }
 
     fun setRecordsCategoryFilter(categoryId: Long?) {
         val current = getActiveManager().mergedFilter.value
-        val newIds = if (categoryId == null) emptySet() else setOf(categoryId)
+        val newIds = if (categoryId == null) null else setOf(categoryId)
         if (current.categoryIds == newIds) return
         updateRecordsFilter(current.copy(categoryIds = newIds))
     }
@@ -492,7 +492,7 @@ class TransactionViewModel @Inject constructor(
             TransactionType.INCOME -> setOf(TransactionType.INCOME)
             TransactionType.EXPENSE -> setOf(TransactionType.EXPENSE)
             TransactionType.TRANSFER_INFLOW, TransactionType.TRANSFER_OUTFLOW -> TransactionType.TRANSFER_TYPES
-            else -> emptySet()
+            else -> null
         }
         updateRecordsFilter(current.copy(transactionTypes = newTypes))
     }

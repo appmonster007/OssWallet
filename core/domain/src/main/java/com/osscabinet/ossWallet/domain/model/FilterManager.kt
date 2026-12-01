@@ -5,14 +5,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Lightweight filter manager that maintains multiple independent filters
- * and automatically merges them into a single TransactionFilter.
- * 
- * Uses AND logic for merging - all active filters are combined.
+ * Lightweight filter manager that layers multiple named TransactionFilters into a single
+ * merged filter, in the order they were first added (see [mergeFilters]/[overlayWith]): a
+ * later layer's explicitly set fields replace an earlier layer's, so e.g. a "manual" layer
+ * added after a "base"/preset layer can fully override it field by field, not just add to it.
  * Adding/removing filters automatically recomputes the merged filter.
- * 
- * This replaces the complex FilterStack system while maintaining
- * the ability to have multiple filters applied simultaneously.
  */
 class FilterManager {
     private val activeFilters = mutableMapOf<String, TransactionFilter>()
@@ -86,60 +83,23 @@ class FilterManager {
     fun getFilterCount(): Int = activeFilters.size
 
     /**
-     * Merge multiple TransactionFilters using AND logic.
-     * 
-     * Merge rules:
-     * - Lists (categoryIds, accountIds, etc.) are unioned (OR within the field)
-     * - Single values (transactionType, hasWarranty) use last non-null value
-     * - Ranges (startDate/endDate, minAmount/maxAmount) use INTERSECTION (max start, min end)
-     * - Boolean flags (isNoteRegex, isPayeeRegex) use OR logic
-     * - Text fields (queryNote, queryPayee) are joined with space
-     * 
-     * @param filters List of TransactionFilters to merge
-     * @return Merged TransactionFilter
+     * Layers multiple TransactionFilters in insertion order (map iteration preserves it, and
+     * re-setting an existing key keeps its original position), each later filter's explicitly
+     * set fields replacing the accumulated result via [overlayWith].
+     *
+     * This is deliberately an override, not a union: callers add filters under stable keys
+     * like "base"/"transient" (a screen's always-present preset, which only ever sets a few
+     * fields) and "manual" (the user's own, always-complete current selection). "manual" must
+     * be able to fully replace — including clearing to null/unconstrained, or to an explicit
+     * empty "match nothing" — whatever a preset layer set for the same field; unioning the two
+     * together would make a field the user explicitly cleared or changed keep reappearing
+     * because the preset layer that set it originally never goes away.
+     *
+     * @param filters List of TransactionFilters to merge, in layering order (earliest first)
+     * @return The layered TransactionFilter
      */
     private fun mergeFilters(filters: List<TransactionFilter>): TransactionFilter {
-        if (filters.isEmpty()) return TransactionFilter(
-            timelineRange = TimelineRange.AllTime(
-                excludeFuture = true
-            )
-        )
-
-        return TransactionFilter(
-            timelineRange = filters.map { it.timelineRange }.lastOrNull()
-                ?: TimelineRange.AllTime(excludeFuture = true),
-            queryNote = filters.mapNotNull { it.queryNote }.filter { it.isNotBlank() }
-                .joinToString(" ").takeIf { it.isNotBlank() },
-            isNoteRegex = filters.any { it.isNoteRegex },
-            queryPayee = filters.mapNotNull { it.queryPayee }.filter { it.isNotBlank() }
-                .joinToString(" ").takeIf { it.isNotBlank() },
-            isPayeeRegex = filters.any { it.isPayeeRegex },
-            categoryIds = unionOrUnconstrained(filters.map { it.categoryIds }),
-            accountIds = unionOrUnconstrained(filters.map { it.accountIds }),
-            paymentMethods = unionOrUnconstrained(filters.map { it.paymentMethods }),
-            hasWarranty = filters.mapNotNull { it.hasWarranty }.lastOrNull(),
-            warrantyExpirationStart = filters.mapNotNull { it.warrantyExpirationStart }.maxOrNull(),
-            warrantyExpirationEnd = filters.mapNotNull { it.warrantyExpirationEnd }.minOrNull(),
-            minAmount = filters.mapNotNull { it.minAmount }.maxOrNull(),
-            maxAmount = filters.mapNotNull { it.maxAmount }.minOrNull(),
-            transactionTypes = unionOrUnconstrained(filters.map { it.transactionTypes }),
-            currencies = unionOrUnconstrained(filters.map { it.currencies }),
-            statuses = unionOrUnconstrained(filters.map { it.statuses }),
-            tags = unionOrUnconstrained(filters.map { it.tags }),
-            matchAllTags = filters.all { it.matchAllTags },
-            linkedTransactionIds = unionOrUnconstrained(filters.map { it.linkedTransactionIds })
-        )
-    }
-
-    /**
-     * Unions non-null sets across [sets] (OR within the field). A null entry means that
-     * particular filter layer has no opinion on this field (e.g. the always-present "base"
-     * filter only sets the timeline), so it's skipped rather than forcing the whole union to
-     * unconstrained — only when every layer is null does the merge stay unconstrained.
-     */
-    private fun <T> unionOrUnconstrained(sets: List<Set<T>?>): Set<T>? {
-        val constrained = sets.filterNotNull()
-        if (constrained.isEmpty()) return null
-        return constrained.flatMap { it }.toSet()
+        val default = TransactionFilter(timelineRange = TimelineRange.AllTime(excludeFuture = true))
+        return filters.fold(default) { acc, next -> acc.overlayWith(next) }
     }
 }

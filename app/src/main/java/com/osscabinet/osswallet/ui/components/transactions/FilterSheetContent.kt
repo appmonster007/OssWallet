@@ -209,7 +209,7 @@ fun FilterSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(items = baseFilter.categoryIds.toList()) { id ->
+                    items(items = baseFilter.categoryIds.orEmpty().toList()) { id ->
                         FilterChip(
                             selected = true,
                             onClick = { },
@@ -217,7 +217,7 @@ fun FilterSheetContent(
                             label = { Text(categoryMap[id]?.name ?: "Cat: $id") }
                         )
                     }
-                    items(items = baseFilter.accountIds.toList()) { id ->
+                    items(items = baseFilter.accountIds.orEmpty().toList()) { id ->
                         FilterChip(
                             selected = true,
                             onClick = { },
@@ -225,7 +225,7 @@ fun FilterSheetContent(
                             label = { Text(effectiveAccountNames[id] ?: id) }
                         )
                     }
-                    items(items = baseFilter.transactionTypes.toList()) { type ->
+                    items(items = baseFilter.transactionTypes.orEmpty().toList()) { type ->
                         FilterChip(
                             selected = true,
                             onClick = { },
@@ -304,8 +304,8 @@ fun FilterSheetContent(
                     }
                 }
 
-                items(items = localFilter.categoryIds.toList()) { id ->
-                    if (id !in baseFilter.categoryIds) {
+                items(items = localFilter.categoryIds.orEmpty().toList()) { id ->
+                    if (id !in baseFilter.categoryIds.orEmpty()) {
                         FilterChip(
                             selected = true,
                             onClick = {
@@ -320,8 +320,8 @@ fun FilterSheetContent(
                         )
                     }
                 }
-                items(items = localFilter.accountIds.toList()) { id ->
-                    if (id !in baseFilter.accountIds) {
+                items(items = localFilter.accountIds.orEmpty().toList()) { id ->
+                    if (id !in baseFilter.accountIds.orEmpty()) {
                         FilterChip(
                             selected = true,
                             onClick = {
@@ -336,8 +336,8 @@ fun FilterSheetContent(
                         )
                     }
                 }
-                items(items = localFilter.transactionTypes.toList()) { type ->
-                    if (type !in baseFilter.transactionTypes) {
+                items(items = localFilter.transactionTypes.orEmpty().toList()) { type ->
+                    if (type !in baseFilter.transactionTypes.orEmpty()) {
                         FilterChip(
                             selected = true,
                             onClick = {
@@ -352,8 +352,8 @@ fun FilterSheetContent(
                         )
                     }
                 }
-                items(items = localFilter.tags.toList()) { tag ->
-                    if (tag !in baseFilter.tags) {
+                items(items = localFilter.tags.orEmpty().toList()) { tag ->
+                    if (tag !in baseFilter.tags.orEmpty()) {
                         FilterChip(
                             selected = true,
                             onClick = {
@@ -368,7 +368,7 @@ fun FilterSheetContent(
                         )
                     }
                 }
-                if (localFilter.tags.size > 1) {
+                if (localFilter.tags.orEmpty().size > 1) {
                     item {
                         FilterChip(
                             selected = localFilter.matchAllTags,
@@ -383,8 +383,8 @@ fun FilterSheetContent(
                         )
                     }
                 }
-                items(items = localFilter.statuses.toList()) { status ->
-                    if (status !in baseFilter.statuses) {
+                items(items = localFilter.statuses.orEmpty().toList()) { status ->
+                    if (status !in baseFilter.statuses.orEmpty()) {
                         FilterChip(
                             selected = true,
                             onClick = {

@@ -12,9 +12,11 @@ data class TransactionFilter(
     val isNoteRegex: Boolean = false,
     val queryPayee: String? = null,
     val isPayeeRegex: Boolean = false,
-    val categoryIds: Set<Long> = emptySet(),
-    val accountIds: Set<String> = emptySet(),
-    val paymentMethods: Set<PaymentMethod> = emptySet(),
+    // For every set field below: null = unconstrained (matches everything), a non-null
+    // emptySet() = explicitly matches nothing, non-empty = matches only those members.
+    val categoryIds: Set<Long>? = null,
+    val accountIds: Set<String>? = null,
+    val paymentMethods: Set<PaymentMethod>? = null,
     val hasWarranty: Boolean? = null, // null = any, true = has warranty, false = no warranty
     val warrantyExpirationStart: Long? = null,
     val warrantyExpirationEnd: Long? = null,
@@ -22,12 +24,12 @@ data class TransactionFilter(
     val minAmount: BigDecimal? = null,
     @Serializable(with = NullableBigDecimalSerializer::class)
     val maxAmount: BigDecimal? = null,
-    val transactionTypes: Set<TransactionType> = emptySet(), // if empty, matches all
-    val currencies: Set<String> = emptySet(),
-    val tags: Set<String> = emptySet(),
+    val transactionTypes: Set<TransactionType>? = null,
+    val currencies: Set<String>? = null,
+    val tags: Set<String>? = null,
     val matchAllTags: Boolean = true, // true = AND, false = OR
-    val statuses: Set<TransactionStatus> = emptySet(),
-    val linkedTransactionIds: Set<Long> = emptySet(),
+    val statuses: Set<TransactionStatus>? = null,
+    val linkedTransactionIds: Set<Long>? = null,
 )
 
 /**
@@ -63,11 +65,23 @@ fun TransactionFilter.merge(other: TransactionFilter): TransactionFilter {
     )
 }
 
-private fun <T> mergeSets(base: Set<T>, other: Set<T>): Set<T> {
-    return if (other.isNotEmpty()) {
-        if (base.isEmpty()) other else base.intersect(other)
-    } else base
+private fun <T> mergeSets(base: Set<T>?, other: Set<T>?): Set<T>? {
+    if (other == null) return base
+    if (base == null) return other
+    return base.intersect(other)
 }
+
+/**
+ * "Select all" collapses to null (unconstrained); every other selection — including an
+ * explicit empty set from "deselect all" — is stored exactly as chosen.
+ */
+fun <T> Set<T>.asFilterSelection(allAvailable: Set<T>): Set<T>? =
+    if (this.size == allAvailable.size) null else this
+
+/**
+ * For seeding a picker's initial checked state: unconstrained shows everything checked.
+ */
+fun <T> Set<T>?.orAll(allAvailable: Set<T>): Set<T> = this ?: allAvailable
 
 /**
  * Strips every display-only criterion (category, tag, status, currency, amount, payment

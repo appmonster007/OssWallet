@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import com.osscabinet.ossWallet.domain.model.PaymentMethod
 import com.osscabinet.ossWallet.domain.model.TransactionStatus
 import com.osscabinet.ossWallet.domain.model.TransactionType
+import com.osscabinet.ossWallet.domain.model.asFilterSelection
+import com.osscabinet.ossWallet.domain.model.orAll
 import com.osscabinet.ossWallet.ui.components.AeonDatePickerDialog
 import com.osscabinet.ossWallet.ui.components.AeonSelectMode
 import com.osscabinet.ossWallet.ui.components.entry.AeonAccountSelection
@@ -35,11 +37,9 @@ fun FilterEntrySheets(
             title = "Transaction Types",
             onDismiss = { onEvent(FilterEntryEvent.ShowTypeSheet(false)) },
             items = TransactionType.entries,
-            // Empty selection means "all types" — resolve to full set so all appear checked
-            selectedIds = state.selectedTransactionTypes.ifEmpty { allTypes },
+            selectedIds = state.selectedTransactionTypes.orAll(allTypes),
             onSelectionChange = { ids ->
-                // Collapse "all selected" or "nothing" back to empty (= no type filter)
-                onEvent(FilterEntryEvent.SetTransactionTypes(if (ids == allTypes || ids.isEmpty()) emptySet() else ids))
+                onEvent(FilterEntryEvent.SetTransactionTypes(ids.asFilterSelection(allTypes)))
             },
             idMapper = { it },
             labelMapper = { it.displayName },
@@ -60,12 +60,9 @@ fun FilterEntrySheets(
         val activeAccountIds = state.accounts.filter { !it.isArchived }.map { it.id }.toSet()
         AeonAccountSelection(
             accounts = state.accounts,
-            selectedAccountIds = state.selectedAccountIds.ifEmpty { activeAccountIds },
+            selectedAccountIds = state.selectedAccountIds.orAll(activeAccountIds),
             onSelectionChange = { ids ->
-                // Store empty to mean "all active accounts"; only persist an explicit set when the
-                // user picks a non-default set (subset of active, or includes archived accounts).
-                val effectiveIds = if (ids == activeAccountIds) emptySet() else ids
-                onEvent(FilterEntryEvent.SetAccountIds(effectiveIds))
+                onEvent(FilterEntryEvent.SetAccountIds(ids.asFilterSelection(activeAccountIds)))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowAccountSheet(false)) },
             mode = AeonSelectMode.MULTI,
@@ -77,10 +74,9 @@ fun FilterEntrySheets(
         val allCategoryIds = state.categories.map { it.id }.toSet()
         AeonCategorySelection(
             categories = state.categories,
-            // Empty selection means "all categories" — resolve so all appear checked
-            selectedCategoryIds = state.selectedCategoryIds.ifEmpty { allCategoryIds },
+            selectedCategoryIds = state.selectedCategoryIds.orAll(allCategoryIds),
             onSelectionChange = { ids ->
-                onEvent(FilterEntryEvent.SetCategoryIds(if (ids == allCategoryIds || ids.isEmpty()) emptySet() else ids))
+                onEvent(FilterEntryEvent.SetCategoryIds(ids.asFilterSelection(allCategoryIds)))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowCategorySheet(false)) },
             mode = AeonSelectMode.MULTI,
@@ -92,10 +88,9 @@ fun FilterEntrySheets(
     if (state.showPaymentMethodSheet) {
         val allMethods = PaymentMethod.entries.toSet()
         AeonPaymentMethodSelection(
-            // Empty selection means "any method" — resolve so all appear checked
-            selectedMethods = state.selectedPaymentMethods.ifEmpty { allMethods },
+            selectedMethods = state.selectedPaymentMethods.orAll(allMethods),
             onSelectionChange = { ids ->
-                onEvent(FilterEntryEvent.SetPaymentMethods(if (ids == allMethods || ids.isEmpty()) emptySet() else ids))
+                onEvent(FilterEntryEvent.SetPaymentMethods(ids.asFilterSelection(allMethods)))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowPaymentMethodSheet(false)) },
             mode = AeonSelectMode.MULTI,
@@ -106,10 +101,9 @@ fun FilterEntrySheets(
     if (state.showStatusSheet) {
         val allStatuses = TransactionStatus.entries.toSet()
         AeonStatusSelection(
-            // Empty selection means "all statuses" — resolve so all appear checked
-            selectedStatuses = state.selectedStatuses.ifEmpty { allStatuses },
+            selectedStatuses = state.selectedStatuses.orAll(allStatuses),
             onSelectionChange = { ids ->
-                onEvent(FilterEntryEvent.SetStatuses(if (ids == allStatuses || ids.isEmpty()) emptySet() else ids))
+                onEvent(FilterEntryEvent.SetStatuses(ids.asFilterSelection(allStatuses)))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowStatusSheet(false)) },
             mode = AeonSelectMode.MULTI,
@@ -121,7 +115,7 @@ fun FilterEntrySheets(
         AeonLinkedTransactionSelection(
             onSearch = onSearch,
             currentTransactionId = null,
-            linkedIds = state.linkedTransactionIds,
+            linkedIds = state.linkedTransactionIds.orEmpty(),
             accounts = state.accounts,
             categories = state.categories,
             allTags = state.availableTags,
@@ -133,12 +127,12 @@ fun FilterEntrySheets(
     if (state.showTagSheet) {
         AeonTagSelectionDialog(
             tags = state.availableTags,
-            selectedTags = state.selectedTags,
+            selectedTags = state.selectedTags.orEmpty(),
             onTagsSelected = {
                 onEvent(FilterEntryEvent.SetTags(it))
             },
             onAddTag = { name, _ ->
-                onEvent(FilterEntryEvent.SetTags(state.selectedTags + name))
+                onEvent(FilterEntryEvent.SetTags(state.selectedTags.orEmpty() + name))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowTagSheet(false)) }
         )
@@ -146,15 +140,11 @@ fun FilterEntrySheets(
 
     if (state.showCurrencySheet) {
         // The shortlisted currencies are the currencies relevant to the user's accounts/transactions.
-        // When selection is empty (= all), pre-select the shortlist so the user sees what "all" means.
         val shortlisted = state.shortlistedCurrencies
         AeonCurrencySelection(
-            selectedCurrencies = state.selectedCurrencies.ifEmpty { shortlisted.toSet() },
+            selectedCurrencies = state.selectedCurrencies.orAll(shortlisted.toSet()),
             onSelectionChange = { ids ->
-                // Collapse back to empty when the user selects all shortlisted currencies (or nothing)
-                val effectiveIds =
-                    if (ids == shortlisted.toSet() || ids.isEmpty()) emptySet() else ids
-                onEvent(FilterEntryEvent.SetCurrencies(effectiveIds))
+                onEvent(FilterEntryEvent.SetCurrencies(ids.asFilterSelection(shortlisted.toSet())))
             },
             onDismiss = { onEvent(FilterEntryEvent.ShowCurrencySheet(false)) },
             mode = AeonSelectMode.MULTI,

@@ -16,7 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,10 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.osscabinet.ossWallet.domain.model.Category
-import com.osscabinet.ossWallet.domain.service.filter.TransactionFilterService
+import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import com.osscabinet.ossWallet.ui.components.AeonHazeProvider
 import com.osscabinet.ossWallet.ui.components.AeonHierarchicalHybridSelector
 import com.osscabinet.ossWallet.ui.components.AeonSelectMode
+import com.osscabinet.ossWallet.ui.components.AeonSnackbarHost
+import com.osscabinet.ossWallet.ui.components.AeonSnackbarType
 import com.osscabinet.ossWallet.ui.components.AeonTopAppBar
 import com.osscabinet.ossWallet.ui.components.AeonTopBarActionPill
 import com.osscabinet.ossWallet.ui.components.AeonTopBarNavTitlePill
@@ -37,6 +41,7 @@ import com.osscabinet.ossWallet.ui.components.AppBarIconButton
 import com.osscabinet.ossWallet.ui.components.AppIconMap
 import com.osscabinet.ossWallet.ui.components.aeonHazeSource
 import com.osscabinet.ossWallet.ui.components.scrollBottomPadding
+import com.osscabinet.ossWallet.ui.components.showAeonSnackbar
 import com.osscabinet.ossWallet.ui.screens.categories.CategoryViewModel
 import com.osscabinet.ossWallet.ui.screens.categories.list.components.CategoryEditSheet
 import com.osscabinet.ossWallet.ui.theme.AeonSize
@@ -51,13 +56,22 @@ fun CategoryListScreen(
     actions: CategoryListActions
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedCategoryForEdit by remember { mutableStateOf<Category?>(null) }
     val categoryFallbackColor = AppColors.outline
+    val snackbarHostState = remember { SnackbarHostState() }
 
     BackHandler(enabled = showAddDialog || selectedCategoryForEdit != null) {
         showAddDialog = false
         selectedCategoryForEdit = null
+    }
+
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHostState.showAeonSnackbar(message = it, type = AeonSnackbarType.ERROR)
+            viewModel.clearError()
+        }
     }
 
     var navTriggered by remember { mutableStateOf(false) }
@@ -134,13 +148,15 @@ fun CategoryListScreen(
                     }
                 )
             )
+
+            AeonSnackbarHost(hostState = snackbarHostState)
         }
     }
 
     if (showAddDialog || selectedCategoryForEdit != null) {
         val editingCategory = selectedCategoryForEdit
         val descendants: Set<Long> = if (editingCategory != null && editingCategory.id != 0L) {
-            TransactionFilterService.expandCategoryIds(setOf(editingCategory.id), categories)
+            CategoryHierarchyCache.build(categories).expand(setOf(editingCategory.id))
         } else {
             emptySet()
         }

@@ -71,9 +71,9 @@ class NetWorthWidgetFetcher : WidgetDataFetcher {
         //    the amount to BigDecimal.ZERO (and null the comparison) when irrelevant. The
         //    column itself never disappears. Net flow has no hide condition in either branch.
         val types = config.filter.transactionTypes
-        val showIncome = types.isEmpty() || TransactionType.INCOME in types
-        val showExpense = types.isEmpty() || TransactionType.EXPENSE in types
-        val showTransfer = types.isEmpty() || types.any { it.isTransfer }
+        val showIncome = types.isNullOrEmpty() || TransactionType.INCOME in types
+        val showExpense = types.isNullOrEmpty() || TransactionType.EXPENSE in types
+        val showTransfer = types.isNullOrEmpty() || types.any { it.isTransfer }
         val showInflow = showIncome || showTransfer
         val showOutflow = showExpense || showTransfer
 

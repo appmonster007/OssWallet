@@ -92,7 +92,7 @@ class CardFilterTest {
             is AccountsCardConfig -> filter.accountIds
             is AccountHeroCardConfig -> filter.accountIds
             else -> emptySet<String>()
-        }
+        }.orEmpty()
         return if (accountIds.isEmpty()) accounts else accounts.filter { accountIds.contains(it.id) }
     }
 
@@ -104,7 +104,7 @@ class CardFilterTest {
             is AccountsCardConfig -> filter.accountIds
             is AccountHeroCardConfig -> filter.accountIds
             else -> emptySet<String>()
-        }
+        }.orEmpty()
         return if (accountIds.isEmpty()) transactions else transactions.filter { accountIds.contains(it.accountId) }
     }
 

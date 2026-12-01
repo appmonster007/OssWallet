@@ -15,6 +15,7 @@ import com.osscabinet.ossWallet.domain.model.TransactionFilter
 import com.osscabinet.ossWallet.domain.model.TransactionType
 import com.osscabinet.ossWallet.domain.model.settings.BarChartGranularity
 import com.osscabinet.ossWallet.domain.model.timeline.TimelineRange
+import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import com.osscabinet.ossWallet.domain.service.currency.CurrencyService
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
 import com.osscabinet.ossWallet.domain.service.filter.TransactionFilterService
@@ -143,7 +144,7 @@ object BudgetService {
         allCategories: List<Category> = emptyList()
     ): List<PlannedPayment> {
         val categoryIdSet = if (allCategories.isNotEmpty() && budget.categoryIds.isNotEmpty()) {
-            TransactionFilterService.expandCategoryIds(budget.categoryIds, allCategories)
+            CategoryHierarchyCache.build(allCategories).expand(budget.categoryIds)
         } else budget.categoryIds
 
         return plannedPayments.filter { payment ->
@@ -318,18 +319,20 @@ object BudgetService {
         }
 
         val expandedCategoryIds = if (allCategories.isNotEmpty() && budget.categoryIds.isNotEmpty()) {
-            TransactionFilterService.expandCategoryIds(budget.categoryIds, allCategories)
+            CategoryHierarchyCache.build(allCategories).expand(budget.categoryIds)
         } else budget.categoryIds
 
         return TransactionFilter(
-            categoryIds = expandedCategoryIds,
-            accountIds = budget.accountIds,
-            tags = budget.tags,
-            paymentMethods = budget.paymentMethods,
-            statuses = budget.statuses,
-            currencies = budget.currencies,
-            linkedTransactionIds = budget.linkedTransactionIds,
-            transactionTypes = budget.trackTypes,
+            // Budget's own set fields use emptySet() to mean "unscoped" (all values match);
+            // TransactionFilter uses null for that, so an empty Budget set maps to null here.
+            categoryIds = expandedCategoryIds.ifEmpty { null },
+            accountIds = budget.accountIds.ifEmpty { null },
+            tags = budget.tags.ifEmpty { null },
+            paymentMethods = budget.paymentMethods.ifEmpty { null },
+            statuses = budget.statuses.ifEmpty { null },
+            currencies = budget.currencies.ifEmpty { null },
+            linkedTransactionIds = budget.linkedTransactionIds.ifEmpty { null },
+            transactionTypes = budget.trackTypes.ifEmpty { null },
             timelineRange = resolvedRange
         ).let { budget.advanced.applyTo(it).copy(matchAllTags = budget.matchAllTags) }
     }

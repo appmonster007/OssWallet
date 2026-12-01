@@ -272,7 +272,7 @@ class AssistantFunctions @Inject constructor(
         // Statistics are about income and spending; transfers between accounts are neither, and leaving them out here
         // also keeps the transaction counts honest.
         val moneyTypes = setOf(TransactionType.INCOME, TransactionType.EXPENSE)
-        filter = filter.copy(transactionTypes = filter.transactionTypes.intersect(moneyTypes).ifEmpty { moneyTypes })
+        filter = filter.copy(transactionTypes = filter.transactionTypes.orEmpty().intersect(moneyTypes).ifEmpty { moneyTypes })
 
         val totals = TransactionAggregationService.getSummaryByCurrency(queryService, profile, filter, excludeInternalTransfers = true).getOrThrow()
         val prior = previousRange?.let {

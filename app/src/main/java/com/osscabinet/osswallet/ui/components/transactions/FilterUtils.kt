@@ -23,9 +23,9 @@ fun hasBaseScope(baseFilter: TransactionFilter): Boolean =
  * can be compared with the base to tell whether the user has actually changed anything.
  */
 fun TransactionFilter.inheritingScopeFrom(base: TransactionFilter): TransactionFilter = copy(
-    accountIds = accountIds.ifEmpty { base.accountIds },
-    categoryIds = categoryIds.ifEmpty { base.categoryIds },
-    transactionTypes = transactionTypes.ifEmpty { base.transactionTypes }
+    accountIds = accountIds ?: base.accountIds,
+    categoryIds = categoryIds ?: base.categoryIds,
+    transactionTypes = transactionTypes ?: base.transactionTypes
 )
 
 fun countActiveFilters(
@@ -76,17 +76,17 @@ fun removeFilter(
     onUpdateFilter: (TransactionFilter) -> Unit
 ) {
     val updatedFilter = when (field) {
-        "accountIds" -> filter.copy(accountIds = filter.accountIds - (value as String))
-        "transactionTypes" -> filter.copy(transactionTypes = filter.transactionTypes - (value as TransactionType))
+        "accountIds" -> filter.copy(accountIds = filter.accountIds.orEmpty() - (value as String))
+        "transactionTypes" -> filter.copy(transactionTypes = filter.transactionTypes.orEmpty() - (value as TransactionType))
         "dateRange" -> filter.copy(timelineRange = TimelineRange.AllTime())
-        "categoryIds" -> filter.copy(categoryIds = filter.categoryIds - (value as Long))
-        "currencies" -> filter.copy(currencies = filter.currencies - (value as String))
-        "paymentMethods" -> filter.copy(paymentMethods = filter.paymentMethods - (value as PaymentMethod))
+        "categoryIds" -> filter.copy(categoryIds = filter.categoryIds.orEmpty() - (value as Long))
+        "currencies" -> filter.copy(currencies = filter.currencies.orEmpty() - (value as String))
+        "paymentMethods" -> filter.copy(paymentMethods = filter.paymentMethods.orEmpty() - (value as PaymentMethod))
         "queryNote" -> filter.copy(queryNote = null)
         "queryPayee" -> filter.copy(queryPayee = null)
         "amountRange" -> filter.copy(minAmount = null, maxAmount = null)
-        "statuses" -> filter.copy(statuses = filter.statuses - (value as TransactionStatus))
-        "tags" -> filter.copy(tags = filter.tags - (value as String))
+        "statuses" -> filter.copy(statuses = filter.statuses.orEmpty() - (value as TransactionStatus))
+        "tags" -> filter.copy(tags = filter.tags.orEmpty() - (value as String))
         else -> filter
     }
     onUpdateFilter(updatedFilter)

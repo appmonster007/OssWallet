@@ -218,13 +218,13 @@ class LoanEntryViewModel @Inject constructor(
                 if (filter != null) {
                     _state.update { state ->
                         state.copy(
-                            selectedCategoryIds = filter.filter.categoryIds.toSet(),
-                            selectedCurrencies = filter.filter.currencies.toSet(),
-                            selectedTags = filter.filter.tags.toSet(),
-                            selectedPaymentMethods = filter.filter.paymentMethods.toSet(),
-                            selectedStatuses = filter.filter.statuses.toSet(),
-                            linkedTransactionIds = filter.filter.linkedTransactionIds.toSet(),
-                            linkedAccountId = filter.filter.accountIds.firstOrNull()
+                            selectedCategoryIds = filter.filter.categoryIds.orEmpty().toSet(),
+                            selectedCurrencies = filter.filter.currencies.orEmpty().toSet(),
+                            selectedTags = filter.filter.tags.orEmpty().toSet(),
+                            selectedPaymentMethods = filter.filter.paymentMethods.orEmpty().toSet(),
+                            selectedStatuses = filter.filter.statuses.orEmpty().toSet(),
+                            linkedTransactionIds = filter.filter.linkedTransactionIds.orEmpty().toSet(),
+                            linkedAccountId = filter.filter.accountIds.orEmpty().firstOrNull()
                                 ?: state.linkedAccountId,
                             queryNote = filter.filter.queryNote ?: "",
                             isNoteRegex = filter.filter.isNoteRegex,
@@ -236,11 +236,9 @@ class LoanEntryViewModel @Inject constructor(
                             warrantyExpirationStart = filter.filter.warrantyExpirationStart,
                             warrantyExpirationEnd = filter.filter.warrantyExpirationEnd,
                             timelineRange = filter.filter.timelineRange,
-                            selectedTrackTypes = if (filter.filter.transactionTypes.isNotEmpty()) {
-                                filter.filter.transactionTypes.toSet()
-                            } else {
-                                state.selectedTrackTypes
-                            }
+                            selectedTrackTypes = filter.filter.transactionTypes?.toSet()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: state.selectedTrackTypes
                         )
                     }
                 }

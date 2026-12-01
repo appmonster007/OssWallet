@@ -56,7 +56,7 @@ object CardAggregationService {
     ): CardRenderData.NetWorth {
         val rawFilter = resolveEffectiveFilter(input.filter, config.filter, config.filterRules, input.screenOwnsTimeline)
         val currentFilter = rawFilter.copy(
-            accountIds = rawFilter.accountIds.ifEmpty { input.effectiveAccountIds }
+            accountIds = rawFilter.accountIds ?: input.effectiveAccountIds
         )
         val excludeInternal = config.excludeInternalTransfers && config.perspective is AccountingPerspective.CashFlow
 
@@ -170,7 +170,7 @@ object CardAggregationService {
     ): CardRenderData.CashFlow {
         val rawFilter = resolveEffectiveFilter(input.filter, config.filter, config.filterRules, input.screenOwnsTimeline)
         val mergedFilter = rawFilter.copy(
-            accountIds = rawFilter.accountIds.ifEmpty { input.effectiveAccountIds }
+            accountIds = rawFilter.accountIds ?: input.effectiveAccountIds
         )
         val excludeInternal = config.excludeInternalTransfers && config.perspective is AccountingPerspective.CashFlow
         val result = computeCashFlowResult(queryService, profileId, input, mergedFilter, excludeInternal)
@@ -225,7 +225,7 @@ object CardAggregationService {
     ): CardRenderData.CurrencyBalances {
         val rawFilter = resolveEffectiveFilter(input.filter, config.filter, config.filterRules, input.screenOwnsTimeline)
         val mergedFilter = rawFilter.copy(
-            accountIds = rawFilter.accountIds.ifEmpty { input.effectiveAccountIds }
+            accountIds = rawFilter.accountIds ?: input.effectiveAccountIds
         )
         val balanceFilter = mergedFilter.toBalanceFilter()
 
@@ -263,9 +263,10 @@ object CardAggregationService {
         config: AccountsCardConfig
     ): CardRenderData.Accounts {
         val currentFilter = resolveEffectiveFilter(input.filter, config.filter, config.filterRules, input.screenOwnsTimeline)
-        
-        val targetAccounts = if (currentFilter.accountIds.isNotEmpty()) {
-            input.accounts.filter { it.id in currentFilter.accountIds }
+        val lockedAccountIds = currentFilter.accountIds
+
+        val targetAccounts = if (lockedAccountIds != null) {
+            input.accounts.filter { it.id in lockedAccountIds }
         } else {
             input.effectiveAccounts
         }
@@ -328,23 +329,22 @@ object CardAggregationService {
             config.filterRules,
             input.screenOwnsTimeline
         )
-        val effectiveFilter = mergedFilter.copy(
-            accountIds = mergedFilter.accountIds.ifEmpty { input.effectiveAccountIds }
-        )
+        val effectiveAccountIds = mergedFilter.accountIds ?: input.effectiveAccountIds
+        val effectiveFilter = mergedFilter.copy(accountIds = effectiveAccountIds)
 
         val baseBudgets = if (config.showArchived) input.budgets
         else input.budgets.filter { !it.isArchived }
 
-        val accountIdSet = mergedFilter.accountIds.toHashSet()
-        val categoryIdSet = mergedFilter.categoryIds.toHashSet()
-        val currencySet = mergedFilter.currencies.toHashSet()
-        val tagSet = mergedFilter.tags.toHashSet()
+        val accountIdSet = mergedFilter.accountIds?.toHashSet()
+        val categoryIdSet = mergedFilter.categoryIds?.toHashSet()
+        val currencySet = mergedFilter.currencies?.toHashSet()
+        val tagSet = mergedFilter.tags?.toHashSet()
 
         val budgets = baseBudgets.filter { budget ->
-            (accountIdSet.isEmpty() || budget.accountIds.isEmpty() || budget.accountIds.any { it in accountIdSet }) &&
-                    (categoryIdSet.isEmpty() || budget.categoryIds.isEmpty() || budget.categoryIds.any { it in categoryIdSet }) &&
-                    (currencySet.isEmpty() || budget.currency in currencySet) &&
-                    (tagSet.isEmpty() || budget.tags.isEmpty() || budget.tags.any { it in tagSet })
+            (accountIdSet == null || budget.accountIds.isEmpty() || budget.accountIds.any { it in accountIdSet }) &&
+                    (categoryIdSet == null || budget.categoryIds.isEmpty() || budget.categoryIds.any { it in categoryIdSet }) &&
+                    (currencySet == null || budget.currency in currencySet) &&
+                    (tagSet == null || budget.tags.isEmpty() || budget.tags.any { it in tagSet })
         }
 
         // Sorting needs every budget's progress, so only a saved-order card can stop early.
@@ -354,7 +354,7 @@ object CardAggregationService {
             // filter settings — mirrors BudgetService.calculateSpent's in-memory behavior.
             val budgetFilter = BudgetService.buildTransactionFilter(budget, now, input.categories, excludeFuture = true)
             val finalFilter = budgetFilter.copy(
-                accountIds = if (budget.accountIds.isEmpty()) effectiveFilter.accountIds else budget.accountIds
+                accountIds = if (budget.accountIds.isEmpty()) effectiveAccountIds else budget.accountIds
             )
 
             // Current spent
@@ -379,7 +379,7 @@ object CardAggregationService {
             val planned = futureTransactionsAmount.add(plannedPaymentsAmount)
 
             val rollover = if (budget.rollover) {
-                computeBudgetRollover(queryService, profileId, budget, input, effectiveFilter.accountIds, now, effectiveFilter.timelineRange.excludeFuture)
+                computeBudgetRollover(queryService, profileId, budget, input, effectiveAccountIds, now, effectiveFilter.timelineRange.excludeFuture)
             } else BigDecimal.ZERO
 
             BudgetService.buildProgress(budget, spent, rollover, BudgetService.elapsedFraction(budget, now), planned)
@@ -462,10 +462,12 @@ object CardAggregationService {
             else -> input.loans
         }
 
+        val lockedAccountIds = mergedFilter.accountIds
+        val lockedCurrencies = mergedFilter.currencies
         val filtered = baseFiltered.filter { loan ->
             (config.showSettled || loan.status == LoanStatus.ACTIVE) &&
-                    (mergedFilter.accountIds.isEmpty() || loan.linkedAccountId.isBlank() || loan.linkedAccountId in mergedFilter.accountIds) &&
-                    (mergedFilter.currencies.isEmpty() || loan.currency in mergedFilter.currencies)
+                    (lockedAccountIds.isNullOrEmpty() || loan.linkedAccountId.isBlank() || loan.linkedAccountId in lockedAccountIds) &&
+                    (lockedCurrencies.isNullOrEmpty() || loan.currency in lockedCurrencies)
         }
 
         // Order before the cut so the rows shown are the ones the user asked for. Only "most owed"
@@ -522,7 +524,7 @@ object CardAggregationService {
     ): CardRenderData.RecentActivities {
         val mergedFilter = resolveEffectiveFilter(input.filter, config.filter, config.filterRules, input.screenOwnsTimeline)
         val effectiveFilter = mergedFilter.copy(
-            accountIds = mergedFilter.accountIds.ifEmpty { input.effectiveAccountIds }
+            accountIds = mergedFilter.accountIds ?: input.effectiveAccountIds
         )
         val txs = queryService.observeFilteredTransactions(profileId, effectiveFilter, limit = 200).first()
 
@@ -625,12 +627,12 @@ object CardAggregationService {
         excludeInternalTransfers: Boolean
     ): CategoryChartResult {
         val mergedFilter = resolveEffectiveFilter(input.filter, cardFilter ?: TransactionFilter(), filterRules, input.screenOwnsTimeline)
-        val expandedCategoryIds = input.categoryHierarchy.expand(mergedFilter.categoryIds)
+        val expandedCategoryIds = mergedFilter.categoryIds?.let { input.categoryHierarchy.expand(it) }
         val excludeInternal = excludeInternalTransfers && perspective is AccountingPerspective.CashFlow
         val finalFilter = mergedFilter.copy(
-            accountIds = mergedFilter.accountIds.ifEmpty { input.effectiveAccountIds },
+            accountIds = mergedFilter.accountIds ?: input.effectiveAccountIds,
             categoryIds = expandedCategoryIds,
-            transactionTypes = emptySet()
+            transactionTypes = null
         )
         val tree = computeCategoryTree(queryService, profileId, input, finalFilter, perspective, showComparison, excludeInternal)
         
@@ -763,8 +765,8 @@ object CardAggregationService {
         input: CardInput,
         config: AccountHeroCardConfig
     ): CardRenderData.AccountHero {
-        val targetAccountId = input.filter.accountIds.firstOrNull()
-            ?: config.filter.accountIds.firstOrNull()
+        val targetAccountId = input.filter.accountIds.orEmpty().firstOrNull()
+            ?: config.filter.accountIds.orEmpty().firstOrNull()
             ?: error("AccountHeroCard requires an account scope")
 
         val account = input.accounts.find { it.id == targetAccountId }

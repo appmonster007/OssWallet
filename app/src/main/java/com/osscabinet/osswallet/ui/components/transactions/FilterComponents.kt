@@ -51,6 +51,8 @@ import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.model.TransactionFilter
 import com.osscabinet.ossWallet.domain.model.TransactionStatus
 import com.osscabinet.ossWallet.domain.model.TransactionType
+import com.osscabinet.ossWallet.domain.model.asFilterSelection
+import com.osscabinet.ossWallet.domain.model.orAll
 import com.osscabinet.ossWallet.ui.components.AeonSelectMode
 import com.osscabinet.ossWallet.ui.components.entry.AeonAccountSelection
 import com.osscabinet.ossWallet.ui.components.entry.AeonCalculatorSheet
@@ -102,10 +104,9 @@ fun FilterFields(
             val activeAccountIds = accounts.filter { !it.isArchived }.map { it.id }.toSet()
             AeonAccountSelection(
                 accounts = accounts,
-                selectedAccountIds = filter.accountIds.ifEmpty { activeAccountIds },
+                selectedAccountIds = filter.accountIds.orAll(activeAccountIds),
                 onSelectionChange = { ids ->
-                    val effectiveIds = if (ids == activeAccountIds) emptySet() else ids
-                    onFilterChange(filter.copy(accountIds = effectiveIds))
+                    onFilterChange(filter.copy(accountIds = ids.asFilterSelection(activeAccountIds)))
                 },
                 onDismiss = { activeSheet = null },
                 mode = AeonSelectMode.MULTI,
@@ -117,9 +118,9 @@ fun FilterFields(
             val allCategoryIds = allCategories.map { it.id }.toSet()
             AeonCategorySelection(
                 categories = allCategories,
-                selectedCategoryIds = filter.categoryIds.ifEmpty { allCategoryIds },
+                selectedCategoryIds = filter.categoryIds.orAll(allCategoryIds),
                 onSelectionChange = { ids ->
-                    onFilterChange(filter.copy(categoryIds = if (ids == allCategoryIds || ids.isEmpty()) emptySet() else ids))
+                    onFilterChange(filter.copy(categoryIds = ids.asFilterSelection(allCategoryIds)))
                 },
                 onDismiss = { activeSheet = null },
                 mode = AeonSelectMode.MULTI,
@@ -141,9 +142,9 @@ fun FilterFields(
                 title = "Filter Currencies",
                 onDismiss = { activeSheet = null },
                 items = availableCurrencies,
-                selectedIds = filter.currencies.ifEmpty { availableSet },
+                selectedIds = filter.currencies.orAll(availableSet),
                 onSelectionChange = { ids ->
-                    onFilterChange(filter.copy(currencies = if (ids == availableSet || ids.isEmpty()) emptySet() else ids))
+                    onFilterChange(filter.copy(currencies = ids.asFilterSelection(availableSet)))
                 },
                 idMapper = { it },
                 labelMapper = { it },
@@ -154,9 +155,9 @@ fun FilterFields(
         "PaymentMethods" -> {
             val allMethods = PaymentMethod.entries.toSet()
             AeonPaymentMethodSelection(
-                selectedMethods = filter.paymentMethods.ifEmpty { allMethods },
+                selectedMethods = filter.paymentMethods.orAll(allMethods),
                 onSelectionChange = { methods ->
-                    onFilterChange(filter.copy(paymentMethods = if (methods == allMethods || methods.isEmpty()) emptySet() else methods))
+                    onFilterChange(filter.copy(paymentMethods = methods.asFilterSelection(allMethods)))
                 },
                 onDismiss = { activeSheet = null },
                 mode = AeonSelectMode.MULTI,
@@ -167,9 +168,9 @@ fun FilterFields(
         "Statuses" -> {
             val allStatuses = TransactionStatus.entries.toSet()
             AeonStatusSelection(
-                selectedStatuses = filter.statuses.ifEmpty { allStatuses },
+                selectedStatuses = filter.statuses.orAll(allStatuses),
                 onSelectionChange = { statuses ->
-                    onFilterChange(filter.copy(statuses = if (statuses == allStatuses || statuses.isEmpty()) emptySet() else statuses))
+                    onFilterChange(filter.copy(statuses = statuses.asFilterSelection(allStatuses)))
                 },
                 onDismiss = { activeSheet = null },
                 mode = AeonSelectMode.MULTI,
@@ -183,9 +184,9 @@ fun FilterFields(
                 title = "Transaction Types",
                 onDismiss = { activeSheet = null },
                 items = TransactionType.entries,
-                selectedIds = filter.transactionTypes.ifEmpty { allTypes },
+                selectedIds = filter.transactionTypes.orAll(allTypes),
                 onSelectionChange = { ids ->
-                    onFilterChange(filter.copy(transactionTypes = if (ids == allTypes || ids.isEmpty()) emptySet() else ids))
+                    onFilterChange(filter.copy(transactionTypes = ids.asFilterSelection(allTypes)))
                 },
                 idMapper = { it },
                 labelMapper = { it.displayName },
@@ -197,7 +198,7 @@ fun FilterFields(
             AeonLinkedTransactionSelection(
                 onSearch = onSearchTransactions,
                 currentTransactionId = null,
-                linkedIds = filter.linkedTransactionIds.toSet(),
+                linkedIds = filter.linkedTransactionIds.orEmpty(),
                 accounts = accounts,
                 categories = allCategories,
                 allTags = allTags,
@@ -290,6 +291,12 @@ fun FilterFields(
         verticalArrangement = Arrangement.spacedBy(AeonTheme.dimensions.spacingLg)
     ) {
         // Primary Context Grid (Type, Accounts, Categories, Currencies, Status, Methods)
+        val filterTransactionTypes = filter.transactionTypes
+        val filterAccountIds = filter.accountIds
+        val filterCategoryIds = filter.categoryIds
+        val filterCurrencies = filter.currencies
+        val filterStatuses = filter.statuses
+        val filterPaymentMethods = filter.paymentMethods
         AeonContextGrid {
             EntryActionRow {
                 // Type Card
@@ -297,8 +304,8 @@ fun FilterFields(
                 if (filterRules.typeRule.isVisible) {
                     EntryActionCard(
                         icon = if (isTypeLocked) Icons.Default.Lock
-                        else if (filter.transactionTypes.size == 1) {
-                            when (filter.transactionTypes.first()) {
+                        else if (filterTransactionTypes != null && filterTransactionTypes.size == 1) {
+                            when (filterTransactionTypes.first()) {
                                 TransactionType.INCOME -> Icons.AutoMirrored.Filled.TrendingUp
                                 TransactionType.EXPENSE -> Icons.AutoMirrored.Filled.TrendingDown
                                 TransactionType.TRANSFER_INFLOW, TransactionType.TRANSFER_OUTFLOW -> Icons.Rounded.SwapHoriz
@@ -308,11 +315,11 @@ fun FilterFields(
                         value = if (isTypeLocked) {
                             filterRules.typeRule.lockedValues.joinToString(" & ") { it.displayName }
                         } else when {
-                            filter.transactionTypes.isEmpty() -> "All"
-                            filter.transactionTypes.size == 1 -> filter.transactionTypes.first().displayName
-                            else -> "${filter.transactionTypes.size} Selected"
+                            filterTransactionTypes == null -> "All"
+                            filterTransactionTypes.size == 1 -> filterTransactionTypes.first().displayName
+                            else -> "${filterTransactionTypes.size} Selected"
                         },
-                        isSelected = filter.transactionTypes.isNotEmpty() || isTypeLocked,
+                        isSelected = filterTransactionTypes != null || isTypeLocked,
                         modifier = Modifier.weight(1f),
                         onClick = { if (!isTypeLocked) activeSheet = "Types" },
                         iconContainerColor = if (isTypeLocked) AppColors.formIconContainerPrimary.copy(
@@ -330,19 +337,19 @@ fun FilterFields(
                         icon = if (isAccountLocked) Icons.Default.Lock else Icons.Default.AccountBalance,
                         label = "ACCOUNTS",
                         value = if (isAccountLocked) {
-                            filter.accountIds.mapNotNull { accountMap[it] }.joinToString(", ")
+                            filterAccountIds.orEmpty().mapNotNull { accountMap[it] }.joinToString(", ")
                         } else {
                             val activeIds = accounts.filter { !it.isArchived }.map { it.id }.toSet()
                             when {
-                                filter.accountIds.isEmpty() || filter.accountIds == activeIds -> "All Active"
-                                filter.accountIds.size == accounts.size -> "All Accounts"
-                                filter.accountIds.size == 1 -> accountMap[filter.accountIds.first()]
+                                filterAccountIds == null || filterAccountIds == activeIds -> "All Active"
+                                filterAccountIds.size == accounts.size -> "All Accounts"
+                                filterAccountIds.size == 1 -> accountMap[filterAccountIds.first()]
                                     ?: "1 Account"
 
-                                else -> "${filter.accountIds.size} Accounts"
+                                else -> "${filterAccountIds.size} Accounts"
                             }
                         },
-                        isSelected = filter.accountIds.isNotEmpty(),
+                        isSelected = filterAccountIds != null,
                         enabled = !isAccountLocked,
                         modifier = Modifier.weight(1f),
                         onClick = { if (!isAccountLocked) activeSheet = "Accounts" },
@@ -364,12 +371,12 @@ fun FilterFields(
                         label = "CATEGORIES",
                         value = if (isCategoryLocked) {
                             val categoryNames =
-                                filter.categoryIds.mapNotNull { id -> allCategories.find { it.id == id }?.name }
+                                filterCategoryIds.orEmpty().mapNotNull { id -> allCategories.find { it.id == id }?.name }
                             if (categoryNames.size > 2) "${categoryNames.size} Categories" else categoryNames.joinToString(
                                 ", "
                             )
-                        } else if (filter.categoryIds.isEmpty()) "All" else "${filter.categoryIds.size} Selected",
-                        isSelected = filter.categoryIds.isNotEmpty(),
+                        } else if (filterCategoryIds == null) "All" else "${filterCategoryIds.size} Selected",
+                        isSelected = filterCategoryIds != null,
                         enabled = !isCategoryLocked,
                         modifier = Modifier.weight(1f),
                         onClick = { if (!isCategoryLocked) activeSheet = "Categories" },
@@ -388,9 +395,9 @@ fun FilterFields(
                         icon = if (isCurrencyLocked) Icons.Default.Lock else Icons.Default.MonetizationOn,
                         label = "CURRENCIES",
                         value = if (isCurrencyLocked) {
-                            filter.currencies.joinToString(", ")
-                        } else if (filter.currencies.isEmpty()) "All" else "${filter.currencies.size} Selected",
-                        isSelected = filter.currencies.isNotEmpty(),
+                            filterCurrencies.orEmpty().joinToString(", ")
+                        } else if (filterCurrencies == null) "All" else "${filterCurrencies.size} Selected",
+                        isSelected = filterCurrencies != null,
                         enabled = !isCurrencyLocked,
                         modifier = Modifier.weight(1f),
                         onClick = { if (!isCurrencyLocked) activeSheet = "Currencies" },
@@ -414,9 +421,9 @@ fun FilterFields(
                             icon = if (isStatusLocked) Icons.Default.Lock else Icons.AutoMirrored.Rounded.FactCheck,
                             label = "STATUS",
                             value = if (isStatusLocked) {
-                                filter.statuses.joinToString(", ") { it.displayName }
-                            } else if (filter.statuses.isEmpty()) "All Statuses" else "${filter.statuses.size} Selected",
-                            isSelected = filter.statuses.isNotEmpty(),
+                                filterStatuses.orEmpty().joinToString(", ") { it.displayName }
+                            } else if (filterStatuses == null) "All Statuses" else "${filterStatuses.size} Selected",
+                            isSelected = filterStatuses != null,
                             enabled = !isStatusLocked,
                             modifier = Modifier.weight(1f),
                             onClick = { if (!isStatusLocked) activeSheet = "Statuses" },
@@ -431,9 +438,9 @@ fun FilterFields(
                             icon = if (isMethodLocked) Icons.Default.Lock else Icons.Default.Payments,
                             label = "METHODS",
                             value = if (isMethodLocked) {
-                                filter.paymentMethods.joinToString(", ") { it.name }
-                            } else if (filter.paymentMethods.isEmpty()) "Any Method" else "${filter.paymentMethods.size} Selected",
-                            isSelected = filter.paymentMethods.isNotEmpty(),
+                                filterPaymentMethods.orEmpty().joinToString(", ") { it.name }
+                            } else if (filterPaymentMethods == null) "Any Method" else "${filterPaymentMethods.size} Selected",
+                            isSelected = filterPaymentMethods != null,
                             enabled = !isMethodLocked,
                             modifier = Modifier.weight(1f),
                             onClick = { if (!isMethodLocked) activeSheet = "PaymentMethods" },
@@ -488,20 +495,20 @@ fun FilterFields(
                         EntryActionCard(
                             icon = Icons.Default.Lock,
                             label = "TAGS",
-                            value = filter.tags.joinToString(", ").ifBlank { "None" },
+                            value = filter.tags.orEmpty().joinToString(", ").ifBlank { "None" },
                             onClick = {},
-                            isSelected = filter.tags.isNotEmpty(),
+                            isSelected = !filter.tags.isNullOrEmpty(),
                             enabled = false,
                             iconContainerColor = AppColors.formIconContainerPrimary.copy(alpha = 0.05f),
                             iconTint = AppColors.primary.copy(alpha = 0.4f)
                         )
                     } else {
                         EntryTagSection(
-                            selectedNames = filter.tags,
+                            selectedNames = filter.tags.orEmpty(),
                             allAvailableTags = allTags,
                             onShowTagSheet = { },
                             onRemoveTag = { tag ->
-                                onFilterChange(filter.copy(tags = filter.tags - tag))
+                                onFilterChange(filter.copy(tags = filter.tags.orEmpty() - tag))
                             },
                             onTagsSelected = { tags ->
                                 onFilterChange(filter.copy(tags = tags))
@@ -553,13 +560,14 @@ fun FilterFields(
                 }
 
                 if (filterRules.linkedRecordsRule.isVisible) {
+                    val filterLinkedTransactionIds = filter.linkedTransactionIds
                     EntryActionCard(
                         icon = if (isLinkedLocked) Icons.Default.Lock else Icons.Rounded.Link,
                         label = "LINKED RECORDS",
                         value = if (isLinkedLocked) {
-                            "${filter.linkedTransactionIds.size} Linked"
-                        } else if (filter.linkedTransactionIds.isEmpty()) "None Linked" else "${filter.linkedTransactionIds.size} Linked",
-                        isSelected = filter.linkedTransactionIds.isNotEmpty(),
+                            "${filterLinkedTransactionIds.orEmpty().size} Linked"
+                        } else if (filterLinkedTransactionIds.isNullOrEmpty()) "None Linked" else "${filterLinkedTransactionIds.size} Linked",
+                        isSelected = !filterLinkedTransactionIds.isNullOrEmpty(),
                         enabled = !isLinkedLocked,
                         onClick = { if (!isLinkedLocked) activeSheet = "LinkedTransactions" },
                         iconContainerColor = if (isLinkedLocked) AppColors.tertiary.copy(alpha = 0.05f)

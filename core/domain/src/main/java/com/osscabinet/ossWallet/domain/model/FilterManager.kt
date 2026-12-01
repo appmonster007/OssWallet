@@ -114,20 +114,30 @@ class FilterManager {
             queryPayee = filters.mapNotNull { it.queryPayee }.filter { it.isNotBlank() }
                 .joinToString(" ").takeIf { it.isNotBlank() },
             isPayeeRegex = filters.any { it.isPayeeRegex },
-            categoryIds = filters.flatMap { it.categoryIds }.toSet(),
-            accountIds = filters.flatMap { it.accountIds }.toSet(),
-            paymentMethods = filters.flatMap { it.paymentMethods }.toSet(),
+            categoryIds = unionOrUnconstrained(filters.map { it.categoryIds }),
+            accountIds = unionOrUnconstrained(filters.map { it.accountIds }),
+            paymentMethods = unionOrUnconstrained(filters.map { it.paymentMethods }),
             hasWarranty = filters.mapNotNull { it.hasWarranty }.lastOrNull(),
             warrantyExpirationStart = filters.mapNotNull { it.warrantyExpirationStart }.maxOrNull(),
             warrantyExpirationEnd = filters.mapNotNull { it.warrantyExpirationEnd }.minOrNull(),
             minAmount = filters.mapNotNull { it.minAmount }.maxOrNull(),
             maxAmount = filters.mapNotNull { it.maxAmount }.minOrNull(),
-            transactionTypes = filters.flatMap { it.transactionTypes }.toSet(),
-            currencies = filters.flatMap { it.currencies }.toSet(),
-            statuses = filters.flatMap { it.statuses }.toSet(),
-            tags = filters.flatMap { it.tags }.toSet(),
+            transactionTypes = unionOrUnconstrained(filters.map { it.transactionTypes }),
+            currencies = unionOrUnconstrained(filters.map { it.currencies }),
+            statuses = unionOrUnconstrained(filters.map { it.statuses }),
+            tags = unionOrUnconstrained(filters.map { it.tags }),
             matchAllTags = filters.all { it.matchAllTags },
-            linkedTransactionIds = filters.flatMap { it.linkedTransactionIds }.toSet()
+            linkedTransactionIds = unionOrUnconstrained(filters.map { it.linkedTransactionIds })
         )
+    }
+
+    /**
+     * Unions non-null sets across [sets] (OR within the field). If any entry is null
+     * (unconstrained — matches anything), the whole union is unconstrained too, since
+     * OR-ing "matches anything" with any other constraint still matches anything.
+     */
+    private fun <T> unionOrUnconstrained(sets: List<Set<T>?>): Set<T>? {
+        if (sets.any { it == null }) return null
+        return sets.flatMap { it!! }.toSet()
     }
 }

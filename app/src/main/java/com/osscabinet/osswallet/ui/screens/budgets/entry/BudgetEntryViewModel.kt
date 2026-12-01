@@ -258,14 +258,14 @@ class BudgetEntryViewModel @Inject constructor(
                 if (filter != null) {
                     _state.update { state ->
                         state.copy(
-                            selectedAccountIds = filter.filter.accountIds.toSet(),
-                            selectedCategoryIds = filter.filter.categoryIds.toSet(),
-                            selectedTags = filter.filter.tags.toSet(),
+                            selectedAccountIds = filter.filter.accountIds.orEmpty().toSet(),
+                            selectedCategoryIds = filter.filter.categoryIds.orEmpty().toSet(),
+                            selectedTags = filter.filter.tags.orEmpty().toSet(),
                             matchAllTags = filter.filter.matchAllTags,
-                            selectedPaymentMethods = filter.filter.paymentMethods.toSet(),
-                            selectedStatuses = filter.filter.statuses.toSet(),
-                            selectedCurrencies = filter.filter.currencies.toSet(),
-                            linkedTransactionIds = filter.filter.linkedTransactionIds.toSet(),
+                            selectedPaymentMethods = filter.filter.paymentMethods.orEmpty().toSet(),
+                            selectedStatuses = filter.filter.statuses.orEmpty().toSet(),
+                            selectedCurrencies = filter.filter.currencies.orEmpty().toSet(),
+                            linkedTransactionIds = filter.filter.linkedTransactionIds.orEmpty().toSet(),
                             queryNote = filter.filter.queryNote ?: "",
                             isNoteRegex = filter.filter.isNoteRegex,
                             queryPayee = filter.filter.queryPayee ?: "",
@@ -276,11 +276,9 @@ class BudgetEntryViewModel @Inject constructor(
                             warrantyExpirationStart = filter.filter.warrantyExpirationStart,
                             warrantyExpirationEnd = filter.filter.warrantyExpirationEnd,
                             timelineRange = filter.filter.timelineRange,
-                            selectedTrackTypes = if (filter.filter.transactionTypes.isNotEmpty()) {
-                                filter.filter.transactionTypes.toSet()
-                            } else {
-                                state.selectedTrackTypes
-                            }
+                            selectedTrackTypes = filter.filter.transactionTypes?.toSet()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: state.selectedTrackTypes
                         )
                     }
                 }

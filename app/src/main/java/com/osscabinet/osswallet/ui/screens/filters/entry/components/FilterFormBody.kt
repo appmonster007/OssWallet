@@ -123,7 +123,7 @@ fun FilterFormBody(
                     EntryActionCard(
                         icon = Icons.AutoMirrored.Rounded.ShowChart,
                         label = "FLOWS",
-                        value = if (state.selectedTransactionTypes.size >= 2 || state.selectedTransactionTypes.isEmpty()) "All Flows" else state.selectedTransactionTypes.first().displayName,
+                        value = if (state.selectedTransactionTypes == null || state.selectedTransactionTypes.size >= 2) "All Flows" else state.selectedTransactionTypes.first().displayName,
                         onClick = { onEvent(FilterEntryEvent.ShowTypeSheet(show = true)) },
                         modifier = Modifier.weight(1f)
                     )
@@ -131,9 +131,9 @@ fun FilterFormBody(
                     val activeAccountIds =
                         state.accounts.filter { !it.isArchived }.map { it.id }.toSet()
                     val accountObj =
-                        if (state.selectedAccountIds.size == 1) state.accounts.find { it.id == state.selectedAccountIds.first() } else null
+                        state.selectedAccountIds?.singleOrNull()?.let { id -> state.accounts.find { it.id == id } }
                     val accountLabel = when {
-                        state.selectedAccountIds.isEmpty() ||
+                        state.selectedAccountIds == null ||
                                 state.selectedAccountIds == activeAccountIds -> "All Active"
 
                         state.selectedAccountIds.size == state.accounts.size -> "All Accounts"
@@ -152,13 +152,13 @@ fun FilterFormBody(
                 // Categories & Currencies selection
                 EntryActionRow {
                     val categoryObj =
-                        if (state.selectedCategoryIds.size == 1) state.categories.find { it.id == state.selectedCategoryIds.first() } else null
+                        state.selectedCategoryIds?.singleOrNull()?.let { id -> state.categories.find { it.id == id } }
                     EntryActionCard(
                         icon = categoryObj?.let { getIconByName(it.iconName) }
                             ?: Icons.Rounded.Category,
                         label = "CATEGORIES",
                         value = when {
-                            state.selectedCategoryIds.isEmpty() || (state.categories.isNotEmpty() && state.selectedCategoryIds.size == state.categories.size) -> "All Categories"
+                            state.selectedCategoryIds == null || (state.categories.isNotEmpty() && state.selectedCategoryIds.size == state.categories.size) -> "All Categories"
                             categoryObj != null -> categoryObj.name
                             else -> "${state.selectedCategoryIds.size} Selected"
                         },
@@ -169,7 +169,7 @@ fun FilterFormBody(
                     EntryActionCard(
                         icon = Icons.Rounded.CurrencyExchange,
                         label = "CURRENCIES",
-                        value = if (state.selectedCurrencies.isEmpty()) "All Currencies" else if (state.selectedCurrencies.size == 1) state.selectedCurrencies.first() else "${state.selectedCurrencies.size} Selected",
+                        value = if (state.selectedCurrencies == null) "All Currencies" else if (state.selectedCurrencies.size == 1) state.selectedCurrencies.first() else "${state.selectedCurrencies.size} Selected",
                         onClick = { onEvent(FilterEntryEvent.ShowCurrencySheet(show = true)) },
                         modifier = Modifier.weight(1f)
                     )
@@ -180,7 +180,7 @@ fun FilterFormBody(
                     EntryActionCard(
                         icon = Icons.AutoMirrored.Rounded.FactCheck,
                         label = "STATUS",
-                        value = if (state.selectedStatuses.isEmpty() || state.selectedStatuses.size == TransactionStatus.entries.size) "All Statuses" else "${state.selectedStatuses.size} Selected",
+                        value = if (state.selectedStatuses == null || state.selectedStatuses.size == TransactionStatus.entries.size) "All Statuses" else "${state.selectedStatuses.size} Selected",
                         onClick = { onEvent(FilterEntryEvent.ShowStatusSheet(show = true)) },
                         modifier = Modifier.weight(1f),
                         iconContainerColor = AppColors.formIconContainerSecondary,
@@ -190,7 +190,7 @@ fun FilterFormBody(
                     EntryActionCard(
                         icon = Icons.Rounded.Payments,
                         label = "METHODS",
-                        value = if (state.selectedPaymentMethods.isEmpty() || state.selectedPaymentMethods.size == PaymentMethod.entries.size) "Any Method" else "${state.selectedPaymentMethods.size} Selected",
+                        value = if (state.selectedPaymentMethods == null || state.selectedPaymentMethods.size == PaymentMethod.entries.size) "Any Method" else "${state.selectedPaymentMethods.size} Selected",
                         onClick = { onEvent(FilterEntryEvent.ShowPaymentMethodSheet(show = true)) },
                         modifier = Modifier.weight(1f)
                     )
@@ -243,12 +243,12 @@ fun FilterFormBody(
 
                     // Multi-select Tags
                     EntryTagSection(
-                        selectedNames = state.selectedTags,
+                        selectedNames = state.selectedTags.orEmpty(),
                         allAvailableTags = state.availableTags,
                         onShowTagSheet = { onEvent(FilterEntryEvent.ShowTagSheet(show = true)) },
-                        onRemoveTag = { tag -> onEvent(FilterEntryEvent.SetTags(state.selectedTags - tag)) },
+                        onRemoveTag = { tag -> onEvent(FilterEntryEvent.SetTags(state.selectedTags.orEmpty() - tag)) },
                         onTagsSelected = { onEvent(FilterEntryEvent.SetTags(it)) },
-                        onAddTag = { name, _ -> onEvent(FilterEntryEvent.SetTags(state.selectedTags + name)) },
+                        onAddTag = { name, _ -> onEvent(FilterEntryEvent.SetTags(state.selectedTags.orEmpty() + name)) },
                         onToggleTagLogic = {
                             onEvent(FilterEntryEvent.SetMatchAllTags(!state.matchAllTags))
                         },
@@ -282,7 +282,7 @@ fun FilterFormBody(
                     EntryActionCard(
                         icon = Icons.Rounded.Link,
                         label = "LINKED RECORDS",
-                        value = if (state.linkedTransactionIds.isEmpty()) "None Linked" else "${state.linkedTransactionIds.size} Linked",
+                        value = if (state.linkedTransactionIds.isNullOrEmpty()) "None Linked" else "${state.linkedTransactionIds.size} Linked",
                         onClick = { onEvent(FilterEntryEvent.ShowLinkSheet(show = true)) },
                         modifier = Modifier.fillMaxWidth(),
                         iconContainerColor = AppColors.formIconContainerTertiary,

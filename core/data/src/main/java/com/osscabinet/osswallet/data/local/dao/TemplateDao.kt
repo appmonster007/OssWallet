@@ -29,6 +29,9 @@ interface TemplateDao {
     @Query("UPDATE templates SET isStarred = :isStarred WHERE id = :templateId")
     suspend fun updateStarStatus(templateId: Long, isStarred: Boolean)
 
+    @Query("UPDATE templates SET categoryId = :newCategoryId WHERE categoryId IN (:oldCategoryIds)")
+    suspend fun reassignCategory(oldCategoryIds: List<Long>, newCategoryId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTemplate(template: TemplateEntity): Long
 

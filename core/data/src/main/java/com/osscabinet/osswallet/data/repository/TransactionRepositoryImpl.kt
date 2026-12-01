@@ -91,9 +91,13 @@ class TransactionRepositoryImpl @Inject constructor(
             query.append(" AND timestamp <= ?")
             args.add(endTime)
         }
-        if (filter.accountIds.isNotEmpty()) {
-            query.append(" AND accountId IN (${filter.accountIds.toList().joinByComma { "?" }})")
-            args.addAll(filter.accountIds)
+        filter.accountIds?.let { ids ->
+            if (ids.isEmpty()) {
+                query.append(" AND 0")
+            } else {
+                query.append(" AND accountId IN (${ids.toList().joinByComma { "?" }})")
+                args.addAll(ids)
+            }
         }
         FilterSql.appendCriteria(query, args, filter)
         query.append(" ORDER BY timestamp DESC")

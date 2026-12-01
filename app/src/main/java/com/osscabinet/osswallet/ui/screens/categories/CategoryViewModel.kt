@@ -8,8 +8,10 @@ import com.osscabinet.ossWallet.ui.util.BaseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,6 +27,9 @@ class CategoryViewModel @Inject constructor(
         .flatMapLatest { profileId -> categoryRepository.getAllCategories(profileId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     fun upsertCategory(category: Category) {
         viewModelScope.launch {
             categoryRepository.upsertCategory(category)
@@ -33,7 +38,15 @@ class CategoryViewModel @Inject constructor(
 
     fun deleteCategory(category: Category) {
         viewModelScope.launch {
-            categoryRepository.deleteCategory(category)
+            try {
+                categoryRepository.deleteCategory(category)
+            } catch (e: Exception) {
+                _errorMessage.value = "Couldn't delete \"${category.name}\": ${e.message}"
+            }
         }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
     }
 }

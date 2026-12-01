@@ -121,9 +121,9 @@ private fun CashFlowTable(
     callbacks: CardCallbacks.CashFlow,
 ) {
     val types = config.filter.transactionTypes
-    val showIncome = types.isEmpty() || TransactionType.INCOME in types
-    val showExpense = types.isEmpty() || TransactionType.EXPENSE in types
-    val showTransfer = types.isEmpty() || types.any { it.isTransfer }
+    val showIncome = types.isNullOrEmpty() || TransactionType.INCOME in types
+    val showExpense = types.isNullOrEmpty() || TransactionType.EXPENSE in types
+    val showTransfer = types.isNullOrEmpty() || types.any { it.isTransfer }
     val baseFilterForDrill = config.filter
     val positiveColor = AppColors.positive
     val negativeColor = AppColors.negative

@@ -138,15 +138,20 @@ class TransactionQueryBuilder {
             where.append(" AND timestamp <= ?")
             args.add(effectiveEndDate)
         }
-        if (filter.accountIds.isNotEmpty()) {
-            val placeholders = filter.accountIds.joinToString(",") { "?" }
-            where.append(" AND accountId IN ($placeholders)")
-            args.addAll(filter.accountIds)
+        filter.accountIds?.let { ids ->
+            if (ids.isEmpty()) {
+                where.append(" AND 0")
+            } else {
+                val placeholders = ids.joinToString(",") { "?" }
+                where.append(" AND accountId IN ($placeholders)")
+                args.addAll(ids)
+            }
         }
-        if (excludeInternalTransfers && filter.accountIds.isNotEmpty()) {
-            val placeholders = filter.accountIds.joinToString(",") { "?" }
+        val restrictedAccountIds = filter.accountIds
+        if (excludeInternalTransfers && !restrictedAccountIds.isNullOrEmpty()) {
+            val placeholders = restrictedAccountIds.joinToString(",") { "?" }
             where.append(" AND NOT (transactionType IN ('transfer_inflow','transfer_outflow') AND targetAccountId IN ($placeholders))")
-            args.addAll(filter.accountIds)
+            args.addAll(restrictedAccountIds)
         }
         FilterSql.appendCriteria(where, args, filter)
         FilterSql.appendIdRestriction(where, restrictToIds)

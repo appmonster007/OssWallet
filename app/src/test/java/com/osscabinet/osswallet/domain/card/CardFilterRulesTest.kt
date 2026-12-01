@@ -26,17 +26,27 @@ class CardFilterRulesTest {
         
         val result = rule.apply(selection)
         
-        assertTrue(result.isEmpty())
+        assertTrue(result.orEmpty().isEmpty())
     }
 
     @Test
-    fun `CategoricalRule Limited - when input is empty (select all) - returns allowed subset`() {
+    fun `CategoricalRule Limited - when input is null (unconstrained) - returns allowed subset`() {
+        val rule = CategoricalRule.Limited(setOf(TransactionType.INCOME, TransactionType.EXPENSE))
+        val selection: Set<TransactionType>? = null
+
+        val result = rule.apply(selection)
+
+        assertEquals(setOf(TransactionType.INCOME, TransactionType.EXPENSE), result)
+    }
+
+    @Test
+    fun `CategoricalRule Limited - when input is explicitly empty - returns empty`() {
         val rule = CategoricalRule.Limited(setOf(TransactionType.INCOME, TransactionType.EXPENSE))
         val selection = emptySet<TransactionType>()
-        
+
         val result = rule.apply(selection)
-        
-        assertEquals(setOf(TransactionType.INCOME, TransactionType.EXPENSE), result)
+
+        assertEquals(emptySet<TransactionType>(), result)
     }
 
     @Test
@@ -119,7 +129,7 @@ class CardFilterRulesTest {
         val combined = baseRules.layeredWith(constraintRules)
         
         // Intersection of {INCOME, EXPENSE} and {EXPENSE, TRANSFER_INFLOW} is {EXPENSE}
-        val result = combined.typeRule.apply(emptySet())
+        val result = combined.typeRule.apply(null)
         assertEquals(setOf(TransactionType.EXPENSE), result)
     }
 }

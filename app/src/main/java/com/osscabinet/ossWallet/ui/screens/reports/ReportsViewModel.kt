@@ -187,14 +187,14 @@ class ReportsViewModel @Inject constructor(
 
     private fun scopeFor(s: ReportsUiState): ReportScope {
         val f = s.filter
-        val types = f.transactionTypes
+        val types = f.transactionTypes.orEmpty()
         return ReportScope(
             title = "Transaction report",
             periodLabel = f.timelineRange.toDisplayString(),
             periodRangeText = rangeText(f.timelineRange),
-            accountsLabel = s.accounts.filter { it.id in f.accountIds }.joinToString { it.name }.ifEmpty { "All accounts" },
-            categoriesLabel = s.categories.filter { it.id in f.categoryIds }.joinToString { it.name }.ifEmpty { "All categories" },
-            tagsLabel = f.tags.sorted().joinToString().ifEmpty { "All tags" },
+            accountsLabel = s.accounts.filter { it.id in f.accountIds.orEmpty() }.joinToString { it.name }.ifEmpty { "All accounts" },
+            categoriesLabel = s.categories.filter { it.id in f.categoryIds.orEmpty() }.joinToString { it.name }.ifEmpty { "All categories" },
+            tagsLabel = f.tags.orEmpty().sorted().joinToString().ifEmpty { "All tags" },
             typesLabel = types.joinToString { it.displayName }.ifEmpty { "Income and expenses" },
             includesTransfers = s.includeTransfers || types.any { it.isTransfer },
             otherFiltersLabel = otherFilters(f)
@@ -208,10 +208,13 @@ class ReportsViewModel @Inject constructor(
         if (f.minAmount != null || f.maxAmount != null) {
             add("amount ${f.minAmount?.toPlainString() ?: "any"} to ${f.maxAmount?.toPlainString() ?: "any"}")
         }
-        if (f.currencies.isNotEmpty()) add("currency ${f.currencies.sorted().joinToString()}")
-        if (f.statuses.isNotEmpty()) add("status ${f.statuses.joinToString { it.displayName }}")
-        if (f.paymentMethods.isNotEmpty()) add("paid by ${f.paymentMethods.joinToString { it.displayName }}")
-        if (f.tags.size > 1) add(if (f.matchAllTags) "all selected tags" else "any selected tag")
+        val currencies = f.currencies
+        val statuses = f.statuses
+        val paymentMethods = f.paymentMethods
+        if (!currencies.isNullOrEmpty()) add("currency ${currencies.sorted().joinToString()}")
+        if (!statuses.isNullOrEmpty()) add("status ${statuses.joinToString { it.displayName }}")
+        if (!paymentMethods.isNullOrEmpty()) add("paid by ${paymentMethods.joinToString { it.displayName }}")
+        if (f.tags.orEmpty().size > 1) add(if (f.matchAllTags) "all selected tags" else "any selected tag")
     }.joinToString("; ")
 
     private fun rangeText(range: TimelineRange): String {

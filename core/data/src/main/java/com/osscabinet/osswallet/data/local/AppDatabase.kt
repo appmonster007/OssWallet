@@ -178,7 +178,51 @@ abstract class AppDatabase : RoomDatabase() {
                             super.onOpen(db)
                             ensureSystemCategories(db)
                             ensureSystemTags(db)
+                            pruneOrphanedCategories(db)
                             OpeningBalanceGuard.install(db)
+                        }
+
+                        /**
+                         * One-time cleanup for installs that predate CategoryEntity's
+                         * self-referencing cascade FK: categories whose parentId no longer
+                         * resolves to an existing row (plus their own descendants) are
+                         * reassigned to "Other" and deleted. No-op once no orphans remain.
+                         */
+                        private fun pruneOrphanedCategories(db: SupportSQLiteDatabase) {
+                            val orphanTreeIds = mutableListOf<Long>()
+                            db.query(
+                                """
+                                WITH RECURSIVE orphan_roots(id) AS (
+                                    SELECT id FROM categories
+                                    WHERE parentId IS NOT NULL AND parentId NOT IN (SELECT id FROM categories)
+                                ),
+                                orphan_tree(id) AS (
+                                    SELECT id FROM orphan_roots
+                                    UNION
+                                    SELECT c.id FROM categories c JOIN orphan_tree ot ON c.parentId = ot.id
+                                )
+                                SELECT id FROM orphan_tree
+                                """.trimIndent()
+                            ).use { cursor ->
+                                while (cursor.moveToNext()) {
+                                    orphanTreeIds.add(cursor.getLong(0))
+                                }
+                            }
+                            if (orphanTreeIds.isEmpty()) return
+
+                            val placeholders = orphanTreeIds.joinToString(",") { "?" }
+                            val args = orphanTreeIds.toTypedArray()
+                            db.execSQL(
+                                "UPDATE transactions SET categoryId = ${SystemCategory.OTHERS.id} WHERE categoryId IN ($placeholders)",
+                                args
+                            )
+                            db.execSQL(
+                                "UPDATE templates SET categoryId = ${SystemCategory.OTHERS.id} WHERE categoryId IN ($placeholders)",
+                                args
+                            )
+                            // Deleting any row in the tree cascades to its descendants via the FK,
+                            // so deleting the whole set (roots and descendants alike) is safe and simple.
+                            db.execSQL("DELETE FROM categories WHERE id IN ($placeholders)", args)
                         }
 
                         private fun ensureSystemCategories(db: SupportSQLiteDatabase) {

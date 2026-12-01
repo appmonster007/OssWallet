@@ -79,15 +79,15 @@ class FilterEntryViewModel @Inject constructor(
                     filterId = null,
                     isEditMode = false,
                     name = "New Filter",
-                    selectedTransactionTypes = initialFilter.transactionTypes.toSet(),
-                    selectedAccountIds = initialFilter.accountIds.toSet(),
-                    selectedCategoryIds = initialFilter.categoryIds.toSet(),
-                    selectedPaymentMethods = initialFilter.paymentMethods.toSet(),
-                    selectedStatuses = initialFilter.statuses.toSet(),
-                    linkedTransactionIds = initialFilter.linkedTransactionIds.toSet(),
-                    selectedTags = initialFilter.tags.toSet(),
+                    selectedTransactionTypes = initialFilter.transactionTypes,
+                    selectedAccountIds = initialFilter.accountIds,
+                    selectedCategoryIds = initialFilter.categoryIds,
+                    selectedPaymentMethods = initialFilter.paymentMethods,
+                    selectedStatuses = initialFilter.statuses,
+                    linkedTransactionIds = initialFilter.linkedTransactionIds,
+                    selectedTags = initialFilter.tags,
                     matchAllTags = initialFilter.matchAllTags,
-                    selectedCurrencies = initialFilter.currencies.toSet(),
+                    selectedCurrencies = initialFilter.currencies,
                     queryNote = initialFilter.queryNote ?: "",
                     isNoteRegex = initialFilter.isNoteRegex,
                     queryPayee = initialFilter.queryPayee ?: "",
@@ -108,13 +108,13 @@ class FilterEntryViewModel @Inject constructor(
                 it.copy(
                     isEditMode = false,
                     filterId = null,
-                    selectedAccountIds = emptySet(),
-                    selectedCategoryIds = emptySet(),
-                    selectedPaymentMethods = emptySet(),
-                    selectedStatuses = emptySet(),
-                    selectedTransactionTypes = emptySet(),
-                    selectedCurrencies = emptySet(),
-                    selectedTags = emptySet(),
+                    selectedAccountIds = null,
+                    selectedCategoryIds = null,
+                    selectedPaymentMethods = null,
+                    selectedStatuses = null,
+                    selectedTransactionTypes = null,
+                    selectedCurrencies = null,
+                    selectedTags = null,
                     matchAllTags = true
                 )
             }
@@ -130,16 +130,17 @@ class FilterEntryViewModel @Inject constructor(
                         isEditMode = true,
                         existingFilter = filter,
                         name = filter.name,
-                        selectedTransactionTypes = tf.transactionTypes.toSet(),
-                        selectedAccountIds = tf.accountIds.toSet(),
-                        selectedCategoryIds = CategoryHierarchyCache.build(_state.value.categories)
-                            .expand(tf.categoryIds),
-                        selectedPaymentMethods = tf.paymentMethods.toSet(),
-                        selectedStatuses = tf.statuses.toSet(),
-                        linkedTransactionIds = tf.linkedTransactionIds.toSet(),
-                        selectedTags = tf.tags.toSet(),
+                        selectedTransactionTypes = tf.transactionTypes,
+                        selectedAccountIds = tf.accountIds,
+                        selectedCategoryIds = tf.categoryIds?.let {
+                            CategoryHierarchyCache.build(_state.value.categories).expand(it)
+                        },
+                        selectedPaymentMethods = tf.paymentMethods,
+                        selectedStatuses = tf.statuses,
+                        linkedTransactionIds = tf.linkedTransactionIds,
+                        selectedTags = tf.tags,
                         matchAllTags = tf.matchAllTags,
-                        selectedCurrencies = tf.currencies.toSet(),
+                        selectedCurrencies = tf.currencies,
                         queryNote = tf.queryNote ?: "",
                         isNoteRegex = tf.isNoteRegex,
                         queryPayee = tf.queryPayee ?: "",
@@ -167,8 +168,9 @@ class FilterEntryViewModel @Inject constructor(
 
             is FilterEntryEvent.SetAccountIds -> _state.update { it.copy(selectedAccountIds = event.ids) }
             is FilterEntryEvent.SetCategoryIds -> {
-                val expanded =
-                    CategoryHierarchyCache.build(_state.value.categories).expand(event.ids)
+                val expanded = event.ids?.let {
+                    CategoryHierarchyCache.build(_state.value.categories).expand(it)
+                }
                 _state.update { it.copy(selectedCategoryIds = expanded) }
             }
 
@@ -234,15 +236,15 @@ class FilterEntryViewModel @Inject constructor(
             is FilterEntryEvent.TriggerNavigation -> _state.update { it.copy(navTriggered = true) }
             FilterEntryEvent.ResetFilter -> _state.update {
                 it.copy(
-                    selectedTransactionTypes = emptySet(),
-                    selectedAccountIds = emptySet(),
-                    selectedCategoryIds = emptySet(),
-                    selectedPaymentMethods = emptySet(),
-                    selectedStatuses = emptySet(),
-                    linkedTransactionIds = emptySet(),
-                    selectedTags = emptySet(),
+                    selectedTransactionTypes = null,
+                    selectedAccountIds = null,
+                    selectedCategoryIds = null,
+                    selectedPaymentMethods = null,
+                    selectedStatuses = null,
+                    linkedTransactionIds = null,
+                    selectedTags = null,
                     matchAllTags = true,
-                    selectedCurrencies = emptySet(),
+                    selectedCurrencies = null,
                     queryNote = "",
                     isNoteRegex = false,
                     queryPayee = "",

@@ -1,10 +1,15 @@
 package com.osscabinet.ossWallet.data.repository
 
+import androidx.room.withTransaction
+import com.osscabinet.ossWallet.data.local.AppDatabase
 import com.osscabinet.ossWallet.data.local.dao.CategoryDao
+import com.osscabinet.ossWallet.data.local.dao.TemplateDao
+import com.osscabinet.ossWallet.data.local.dao.TransactionDao
 import com.osscabinet.ossWallet.data.mapper.toDomain
 import com.osscabinet.ossWallet.data.mapper.toEntity
 import com.osscabinet.ossWallet.domain.model.Category
 import com.osscabinet.ossWallet.domain.repository.CategoryRepository
+import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -12,7 +17,10 @@ import kotlinx.coroutines.flow.map
 
 @Singleton
 class CategoryRepositoryImpl @Inject constructor(
-    private val categoryDao: CategoryDao
+    private val categoryDao: CategoryDao,
+    private val transactionDao: TransactionDao,
+    private val templateDao: TemplateDao,
+    private val database: AppDatabase
 ) : CategoryRepository {
     override val categories: Flow<List<Category>> =
         categoryDao.getAllCategories().map { list -> list.map { it.toDomain() } }
@@ -38,7 +46,15 @@ class CategoryRepositoryImpl @Inject constructor(
 
     override suspend fun deleteCategory(category: Category) {
         if (Category.isSystemCategory(category.id)) return
-        categoryDao.deleteCategory(category.toEntity())
+        database.withTransaction {
+            val allCategories = categoryDao.getAllCategoriesSync().map { it.toDomain() }
+            val toReassign = CategoryHierarchyCache.build(allCategories).expand(setOf(category.id)).toList()
+            transactionDao.reassignCategory(toReassign, Category.SYSTEM_OTHERS)
+            templateDao.reassignCategory(toReassign, Category.SYSTEM_OTHERS)
+            // Deleting the category cascades to its (now-reassigned, transaction/template-free)
+            // descendants via CategoryEntity's self-referencing FK.
+            categoryDao.deleteCategory(category.toEntity())
+        }
     }
 
     override suspend fun getAllCategoriesSync(): List<Category> =

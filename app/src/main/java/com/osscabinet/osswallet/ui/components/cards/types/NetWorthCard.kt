@@ -208,9 +208,9 @@ fun NetWorthCard(
                 val cf = currentPeriodMetrics.cashFlow
                 val prevCf = previousPeriodMetrics?.cashFlow
                 val types = config.filter.transactionTypes
-                val showIncome = types.isEmpty() || TransactionType.INCOME in types
-                val showExpense = types.isEmpty() || TransactionType.EXPENSE in types
-                val showTransfer = types.isEmpty() || types.any { it.isTransfer }
+                val showIncome = types.isNullOrEmpty() || TransactionType.INCOME in types
+                val showExpense = types.isNullOrEmpty() || TransactionType.EXPENSE in types
+                val showTransfer = types.isNullOrEmpty() || types.any { it.isTransfer }
 
                 when (config.perspective) {
                     is AccountingPerspective.Accounting -> {

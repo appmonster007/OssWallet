@@ -81,22 +81,23 @@ fun ManagementScopeCard(
     val categoryRoots = remember(allCategories, filter.categoryIds, childrenByParentId, knownCategoryIds) {
         allCategories.filter {
             (it.parentId == null || it.parentId !in knownCategoryIds) &&
-                hasSelectedDescendant(it, childrenByParentId, filter.categoryIds)
+                hasSelectedDescendant(it, childrenByParentId, filter.categoryIds.orEmpty())
         }
     }
     val categoryItems = remember(categoryRoots, childrenByParentId, filter.categoryIds, expandedCategoryIds) {
         flattenCategoryItems(
             categories = categoryRoots,
             childrenByParentId = childrenByParentId,
-            selectedIds = filter.categoryIds,
+            selectedIds = filter.categoryIds.orEmpty(),
             expandedIds = expandedCategoryIds,
             onToggle = { id, expand ->
                 expandedCategoryIds = if (expand) expandedCategoryIds + id else expandedCategoryIds - id
             }
         )
     }
-    val categoriesIsEmpty = filter.categoryIds.isEmpty() ||
-        (allCategories.isNotEmpty() && filter.categoryIds.size == allCategories.size)
+    val filterCategoryIds = filter.categoryIds
+    val categoriesIsEmpty = filterCategoryIds.isNullOrEmpty() ||
+        (allCategories.isNotEmpty() && filterCategoryIds.size == allCategories.size)
 
     val sections = remember(
         filter,
@@ -129,13 +130,14 @@ fun ManagementScopeCard(
             }
 
             // Accounts
+            val filterAccountIds = filter.accountIds
             add(
                 ScopeGroup(
                     label = "ACCOUNTS",
                     icon = Icons.Rounded.AccountBalance,
                     allText = "All Accounts",
-                    isEmpty = filter.accountIds.isEmpty() || (allAccounts.isNotEmpty() && filter.accountIds.size == allAccounts.size),
-                    items = allAccounts.filter { it.id in filter.accountIds }.map { account ->
+                    isEmpty = filterAccountIds.isNullOrEmpty() || (allAccounts.isNotEmpty() && filterAccountIds.size == allAccounts.size),
+                    items = allAccounts.filter { it.id in filterAccountIds.orEmpty() }.map { account ->
                         ScopeItem(
                             text = account.name,
                             color = try {
@@ -212,20 +214,21 @@ fun ManagementScopeCard(
                     label = "TAGS",
                     icon = Icons.AutoMirrored.Rounded.Label,
                     allText = "No Tags",
-                    isEmpty = filter.tags.isEmpty(),
-                    items = filter.tags.map { ScopeItem(text = it, color = secondaryColor) }
+                    isEmpty = filter.tags.isNullOrEmpty(),
+                    items = filter.tags.orEmpty().map { ScopeItem(text = it, color = secondaryColor) }
                 )
             )
 
             // Transaction Types
-            if (filter.transactionTypes.isNotEmpty()) {
+            val filterTransactionTypes = filter.transactionTypes
+            if (!filterTransactionTypes.isNullOrEmpty()) {
                 add(
                     ScopeGroup(
                         label = "TYPES",
                         icon = Icons.Rounded.SyncAlt,
                         allText = "All Types",
                         isEmpty = false,
-                        items = filter.transactionTypes.map { type ->
+                        items = filterTransactionTypes.map { type ->
                             ScopeItem(
                                 text = type.name,
                                 color = when (type) {
@@ -240,14 +243,15 @@ fun ManagementScopeCard(
             }
 
             // Payment Methods
-            if (filter.paymentMethods.isNotEmpty()) {
+            val filterPaymentMethods = filter.paymentMethods
+            if (!filterPaymentMethods.isNullOrEmpty()) {
                 add(
                     ScopeGroup(
                         label = "METHODS",
                         icon = Icons.Rounded.CreditCard,
                         allText = "All Methods",
                         isEmpty = false,
-                        items = filter.paymentMethods.map { method ->
+                        items = filterPaymentMethods.map { method ->
                             ScopeItem(
                                 text = method.displayName,
                                 color = try {
@@ -266,27 +270,29 @@ fun ManagementScopeCard(
             }
 
             // Currencies
-            if (filter.currencies.isNotEmpty()) {
+            val filterCurrencies = filter.currencies
+            if (!filterCurrencies.isNullOrEmpty()) {
                 add(
                     ScopeGroup(
                         label = "CURRENCIES",
                         icon = Icons.Rounded.Payments,
                         allText = "All Currencies",
                         isEmpty = false,
-                        items = filter.currencies.map { ScopeItem(text = it, color = primaryColor) }
+                        items = filterCurrencies.map { ScopeItem(text = it, color = primaryColor) }
                     )
                 )
             }
 
             // Statuses
-            if (filter.statuses.isNotEmpty()) {
+            val filterStatuses = filter.statuses
+            if (!filterStatuses.isNullOrEmpty()) {
                 add(
                     ScopeGroup(
                         label = "STATUSES",
                         icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
                         allText = "All Statuses",
                         isEmpty = false,
-                        items = filter.statuses.map { status ->
+                        items = filterStatuses.map { status ->
                             ScopeItem(
                                 text = status.name,
                                 color = when (status) {
@@ -342,7 +348,8 @@ fun ManagementScopeCard(
             }
 
             // Linked Transactions
-            if (filter.linkedTransactionIds.isNotEmpty()) {
+            val filterLinkedTransactionIds = filter.linkedTransactionIds
+            if (!filterLinkedTransactionIds.isNullOrEmpty()) {
                 add(
                     ScopeGroup(
                         label = "LINKED ITEMS",
@@ -351,7 +358,7 @@ fun ManagementScopeCard(
                         isEmpty = false,
                         items = listOf(
                             ScopeItem(
-                                text = "${filter.linkedTransactionIds.size} transactions",
+                                text = "${filterLinkedTransactionIds.size} transactions",
                                 color = secondaryColor
                             )
                         )

@@ -14,16 +14,16 @@ import com.osscabinet.ossWallet.ui.components.entry.EntryField
 data class FilterEntryState(
     val name: String = "",
 
-    // Filter fields
-    val selectedTransactionTypes: Set<TransactionType> = emptySet(),
-    val selectedAccountIds: Set<String> = emptySet(),
-    val selectedCategoryIds: Set<Long> = emptySet(),
-    val selectedPaymentMethods: Set<PaymentMethod> = emptySet(),
-    val selectedStatuses: Set<TransactionStatus> = emptySet(),
-    val linkedTransactionIds: Set<Long> = emptySet(),
-    val selectedTags: Set<String> = emptySet(),
+    // Filter fields. null = unconstrained; a non-null emptySet() explicitly matches nothing.
+    val selectedTransactionTypes: Set<TransactionType>? = null,
+    val selectedAccountIds: Set<String>? = null,
+    val selectedCategoryIds: Set<Long>? = null,
+    val selectedPaymentMethods: Set<PaymentMethod>? = null,
+    val selectedStatuses: Set<TransactionStatus>? = null,
+    val linkedTransactionIds: Set<Long>? = null,
+    val selectedTags: Set<String>? = null,
     val matchAllTags: Boolean = true,
-    val selectedCurrencies: Set<String> = emptySet(),
+    val selectedCurrencies: Set<String>? = null,
     val queryNote: String = "",
     val isNoteRegex: Boolean = false,
     val queryPayee: String = "",

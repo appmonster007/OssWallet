@@ -29,17 +29,18 @@ class PlannedPaymentsCardComputer :
         )
         val now = System.currentTimeMillis()
 
-        val accountIdSet = mergedFilter.accountIds.toHashSet()
-        val categoryIdSet = mergedFilter.categoryIds.toHashSet()
-        val currencySet = mergedFilter.currencies.toHashSet()
-        val tagSet = mergedFilter.tags.toHashSet()
+        val accountIdSet = mergedFilter.accountIds?.toHashSet()
+        val categoryIdSet = mergedFilter.categoryIds?.toHashSet()
+        val currencySet = mergedFilter.currencies?.toHashSet()
+        val tagSet = mergedFilter.tags?.toHashSet()
 
         // Filter planned payments based on the merged filter (categories, accounts, etc.)
+        // null = unconstrained; a non-null (possibly empty) set must be matched against.
         val filteredPayments = input.plannedPayments.filter { pp ->
-            (accountIdSet.isEmpty() || pp.accountId in accountIdSet) &&
-                    (categoryIdSet.isEmpty() || pp.categoryId in categoryIdSet) &&
-                    (currencySet.isEmpty() || pp.currency in currencySet) &&
-                    (tagSet.isEmpty() || pp.tags.any { it in tagSet })
+            (accountIdSet == null || pp.accountId in accountIdSet) &&
+                    (categoryIdSet == null || pp.categoryId in categoryIdSet) &&
+                    (currencySet == null || pp.currency in currencySet) &&
+                    (tagSet == null || pp.tags.any { it in tagSet })
         }
 
         val (rangeStart, _) = TimelineService.getDateRange(mergedFilter.timelineRange)

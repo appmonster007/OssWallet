@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "3af60eb45c79a1b1c7a88469bdc522ad",
+    "identityHash": "70c490c3fc72feeb6d0080d0d2637497",
     "entities": [
       {
         "tableName": "transactions",
@@ -581,7 +581,7 @@
       },
       {
         "tableName": "categories",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `iconName` TEXT NOT NULL, `colorHex` INTEGER NOT NULL, `isDefault` INTEGER NOT NULL, `parentId` INTEGER, `nature` TEXT NOT NULL, `profileId` INTEGER NOT NULL DEFAULT 1)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `iconName` TEXT NOT NULL, `colorHex` INTEGER NOT NULL, `isDefault` INTEGER NOT NULL, `parentId` INTEGER, `nature` TEXT NOT NULL, `profileId` INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(`parentId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -648,6 +648,28 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_categories_name_profileId` ON `${TABLE_NAME}` (`name`, `profileId`)"
+          },
+          {
+            "name": "index_categories_parentId",
+            "unique": false,
+            "columnNames": [
+              "parentId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_categories_parentId` ON `${TABLE_NAME}` (`parentId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "categories",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "parentId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
           }
         ]
       },
@@ -911,7 +933,7 @@
       },
       {
         "tableName": "transaction_filters",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `timelineRange` TEXT NOT NULL, `queryNote` TEXT, `isNoteRegex` INTEGER NOT NULL, `queryPayee` TEXT, `isPayeeRegex` INTEGER NOT NULL, `categoryIds` TEXT NOT NULL, `accountIds` TEXT NOT NULL, `startDate` INTEGER, `endDate` INTEGER, `paymentMethods` TEXT NOT NULL, `hasWarranty` INTEGER, `warrantyExpirationStart` INTEGER, `warrantyExpirationEnd` INTEGER, `minAmount` TEXT, `maxAmount` TEXT, `transactionTypes` TEXT NOT NULL, `currencies` TEXT NOT NULL, `statuses` TEXT NOT NULL, `linkedTransactionIds` TEXT NOT NULL, `tags` TEXT NOT NULL, `matchAllTags` INTEGER NOT NULL, `profileId` INTEGER NOT NULL DEFAULT 1)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `timelineRange` TEXT NOT NULL, `queryNote` TEXT, `isNoteRegex` INTEGER NOT NULL, `queryPayee` TEXT, `isPayeeRegex` INTEGER NOT NULL, `categoryIds` TEXT, `accountIds` TEXT, `startDate` INTEGER, `endDate` INTEGER, `paymentMethods` TEXT, `hasWarranty` INTEGER, `warrantyExpirationStart` INTEGER, `warrantyExpirationEnd` INTEGER, `minAmount` TEXT, `maxAmount` TEXT, `transactionTypes` TEXT, `currencies` TEXT, `statuses` TEXT, `linkedTransactionIds` TEXT, `tags` TEXT, `matchAllTags` INTEGER NOT NULL, `profileId` INTEGER NOT NULL DEFAULT 1)",
         "fields": [
           {
             "fieldPath": "id",
@@ -956,14 +978,12 @@
           {
             "fieldPath": "categoryIds",
             "columnName": "categoryIds",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "accountIds",
             "columnName": "accountIds",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "startDate",
@@ -978,8 +998,7 @@
           {
             "fieldPath": "paymentMethods",
             "columnName": "paymentMethods",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "hasWarranty",
@@ -1009,32 +1028,27 @@
           {
             "fieldPath": "transactionTypes",
             "columnName": "transactionTypes",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "currencies",
             "columnName": "currencies",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "statuses",
             "columnName": "statuses",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "linkedTransactionIds",
             "columnName": "linkedTransactionIds",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "tags",
             "columnName": "tags",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "matchAllTags",
@@ -1915,7 +1929,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3af60eb45c79a1b1c7a88469bdc522ad')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70c490c3fc72feeb6d0080d0d2637497')"
     ]
   }
 }

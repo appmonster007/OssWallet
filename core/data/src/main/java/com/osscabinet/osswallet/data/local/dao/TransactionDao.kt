@@ -71,6 +71,9 @@ abstract class TransactionDao {
     @Query("SELECT DISTINCT currency FROM transactions WHERE accountId = :accountId AND categoryId IN (:categoryIds) AND profileId = :profileId")
     abstract suspend fun getCurrenciesForCategories(accountId: String, categoryIds: List<Long>, profileId: Int): List<String>
 
+    @Query("UPDATE transactions SET categoryId = :newCategoryId WHERE categoryId IN (:oldCategoryIds)")
+    abstract suspend fun reassignCategory(oldCategoryIds: List<Long>, newCategoryId: Long)
+
     /**
      * Dates every opening balance of [profileId] one day before the earliest real row (not an
      * opening balance or adjustment) of its account. For bulk loads, such as an import, that create

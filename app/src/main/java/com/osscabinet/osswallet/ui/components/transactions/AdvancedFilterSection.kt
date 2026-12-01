@@ -98,7 +98,7 @@ fun AdvancedFilterSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 // Render base filters as DISABLED (non-removable) chips
-                items(baseFilter.categoryIds.toList()) { id ->
+                items(baseFilter.categoryIds.orEmpty().toList()) { id ->
                     FilterChip(
                         selected = true,
                         onClick = { },
@@ -106,7 +106,7 @@ fun AdvancedFilterSection(
                         label = { Text(categoryMap[id]?.name ?: "Cat: $id") }
                     )
                 }
-                items(baseFilter.accountIds.toList()) { id ->
+                items(baseFilter.accountIds.orEmpty().toList()) { id ->
                     FilterChip(
                         selected = true,
                         onClick = { },
@@ -114,7 +114,7 @@ fun AdvancedFilterSection(
                         label = { Text(accountNames[id] ?: id) }
                     )
                 }
-                items(baseFilter.transactionTypes.toList()) { type ->
+                items(baseFilter.transactionTypes.orEmpty().toList()) { type ->
                     FilterChip(
                         selected = true,
                         onClick = { },
@@ -187,7 +187,7 @@ fun AdvancedFilterSection(
             ) {
                 // We reuse countActiveFilters and removeFilter logic but render as chips here
                 // Categories
-                items(filter.categoryIds.toList()) { id ->
+                items(filter.categoryIds.orEmpty().toList()) { id ->
                     FilterChip(
                         selected = true,
                         onClick = { removeFilter(filter, "categoryIds", id, onFilterChange) },
@@ -196,7 +196,7 @@ fun AdvancedFilterSection(
                     )
                 }
                 // Accounts
-                items(filter.accountIds.toList()) { id ->
+                items(filter.accountIds.orEmpty().toList()) { id ->
                     FilterChip(
                         selected = true,
                         onClick = { removeFilter(filter, "accountIds", id, onFilterChange) },
@@ -205,7 +205,7 @@ fun AdvancedFilterSection(
                     )
                 }
                 // Types
-                items(filter.transactionTypes.toList()) { type ->
+                items(filter.transactionTypes.orEmpty().toList()) { type ->
                     FilterChip(
                         selected = true,
                         onClick = {
@@ -221,7 +221,7 @@ fun AdvancedFilterSection(
                     )
                 }
                 // Statuses
-                items(filter.statuses.toList()) { status ->
+                items(filter.statuses.orEmpty().toList()) { status ->
                     FilterChip(
                         selected = true,
                         onClick = { removeFilter(filter, "statuses", status, onFilterChange) },
@@ -230,7 +230,7 @@ fun AdvancedFilterSection(
                     )
                 }
                 // Tags
-                items(filter.tags.toList()) { tag ->
+                items(filter.tags.orEmpty().toList()) { tag ->
                     FilterChip(
                         selected = true,
                         onClick = { removeFilter(filter, "tags", tag, onFilterChange) },

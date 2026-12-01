@@ -43,7 +43,7 @@ class TagUpSetPlotCardComputer(
             input.screenOwnsTimeline
         )
         val mergedFilter = rawFilter.copy(
-            accountIds = rawFilter.accountIds.ifEmpty { input.effectiveAccountIds }
+            accountIds = rawFilter.accountIds ?: input.effectiveAccountIds
         )
         val excludeInternal = config.excludeInternalTransfers && config.perspective is AccountingPerspective.CashFlow
         val profileId = input.profileId

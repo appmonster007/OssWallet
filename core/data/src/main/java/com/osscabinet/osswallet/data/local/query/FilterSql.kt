@@ -40,17 +40,24 @@ internal object FilterSql {
      * linked-transaction conditions. Timeline and account scoping stay with the callers.
      */
     fun appendCriteria(where: StringBuilder, args: MutableList<Any>, filter: TransactionFilter) {
-        if (filter.categoryIds.isNotEmpty()) {
-            where.append(" AND categoryId IN (${placeholders(filter.categoryIds.size)})")
-            args.addAll(filter.categoryIds)
+        // null = unconstrained (skip the clause); non-null emptySet() = matches nothing ("AND 0").
+        filter.categoryIds?.let { ids ->
+            if (ids.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND categoryId IN (${placeholders(ids.size)})")
+                args.addAll(ids)
+            }
         }
-        if (filter.transactionTypes.isNotEmpty()) {
-            where.append(" AND transactionType IN (${placeholders(filter.transactionTypes.size)})")
-            args.addAll(filter.transactionTypes.map { it.value })
+        filter.transactionTypes?.let { types ->
+            if (types.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND transactionType IN (${placeholders(types.size)})")
+                args.addAll(types.map { it.value })
+            }
         }
-        if (filter.currencies.isNotEmpty()) {
-            where.append(" AND currency IN (${placeholders(filter.currencies.size)})")
-            args.addAll(filter.currencies)
+        filter.currencies?.let { currencies ->
+            if (currencies.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND currency IN (${placeholders(currencies.size)})")
+                args.addAll(currencies)
+            }
         }
 
         // Amounts are stored as TEXT; compare numerically on the absolute value (matches the
@@ -64,9 +71,11 @@ internal object FilterSql {
             args.add(it.toPlainString())
         }
 
-        if (filter.paymentMethods.isNotEmpty()) {
-            where.append(" AND paymentMethod IN (${placeholders(filter.paymentMethods.size)})")
-            args.addAll(filter.paymentMethods.map { it.name })
+        filter.paymentMethods?.let { methods ->
+            if (methods.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND paymentMethod IN (${placeholders(methods.size)})")
+                args.addAll(methods.map { it.name })
+            }
         }
 
         when (filter.hasWarranty) {
@@ -85,12 +94,16 @@ internal object FilterSql {
 
         // Tags are a JSON array of strings in one column, so an exact tag is its quoted JSON form.
         // instr (not LIKE) keeps it case-sensitive like the in-memory filter and needs no escaping.
-        if (filter.tags.isNotEmpty()) {
-            val joiner = if (filter.matchAllTags) " AND " else " OR "
-            where.append(" AND (")
-            where.append(filter.tags.joinToString(joiner) { "instr(tags, ?) > 0" })
-            where.append(")")
-            filter.tags.forEach { args.add(json.encodeToString(it)) }
+        filter.tags?.let { tags ->
+            if (tags.isEmpty()) {
+                where.append(" AND 0")
+            } else {
+                val joiner = if (filter.matchAllTags) " AND " else " OR "
+                where.append(" AND (")
+                where.append(tags.joinToString(joiner) { "instr(tags, ?) > 0" })
+                where.append(")")
+                tags.forEach { args.add(json.encodeToString(it)) }
+            }
         }
 
         val queryNote = filter.queryNote
@@ -104,14 +117,18 @@ internal object FilterSql {
             args.add(likeContains(queryPayee))
         }
 
-        if (filter.statuses.isNotEmpty()) {
-            where.append(" AND status IN (${placeholders(filter.statuses.size)})")
-            args.addAll(filter.statuses.map { it.name })
+        filter.statuses?.let { statuses ->
+            if (statuses.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND status IN (${placeholders(statuses.size)})")
+                args.addAll(statuses.map { it.name })
+            }
         }
 
         // Ids are Longs, so they are inlined: no bind-variable limit, no injection surface.
-        if (filter.linkedTransactionIds.isNotEmpty()) {
-            where.append(" AND id IN (${filter.linkedTransactionIds.joinToString(",")})")
+        filter.linkedTransactionIds?.let { ids ->
+            if (ids.isEmpty()) where.append(" AND 0") else {
+                where.append(" AND id IN (${ids.joinToString(",")})")
+            }
         }
     }
 

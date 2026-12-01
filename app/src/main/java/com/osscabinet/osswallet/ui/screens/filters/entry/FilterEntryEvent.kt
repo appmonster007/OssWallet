@@ -4,19 +4,19 @@ import com.osscabinet.ossWallet.domain.model.TransactionType
 
 sealed class FilterEntryEvent {
     data class SetName(val name: String) : FilterEntryEvent()
-    data class SetTransactionTypes(val types: Set<TransactionType>) : FilterEntryEvent()
-    data class SetAccountIds(val ids: Set<String>) : FilterEntryEvent()
-    data class SetCategoryIds(val ids: Set<Long>) : FilterEntryEvent()
-    data class SetPaymentMethods(val methods: Set<com.osscabinet.ossWallet.domain.model.PaymentMethod>) :
+    data class SetTransactionTypes(val types: Set<TransactionType>?) : FilterEntryEvent()
+    data class SetAccountIds(val ids: Set<String>?) : FilterEntryEvent()
+    data class SetCategoryIds(val ids: Set<Long>?) : FilterEntryEvent()
+    data class SetPaymentMethods(val methods: Set<com.osscabinet.ossWallet.domain.model.PaymentMethod>?) :
         FilterEntryEvent()
 
-    data class SetStatuses(val statuses: Set<com.osscabinet.ossWallet.domain.model.TransactionStatus>) :
+    data class SetStatuses(val statuses: Set<com.osscabinet.ossWallet.domain.model.TransactionStatus>?) :
         FilterEntryEvent()
 
     data class SetLinkedTransactions(val ids: Set<Long>) : FilterEntryEvent()
     data class SetTags(val tags: Set<String>) : FilterEntryEvent()
     data class SetMatchAllTags(val matchAll: Boolean) : FilterEntryEvent()
-    data class SetCurrencies(val currencies: Set<String>) : FilterEntryEvent()
+    data class SetCurrencies(val currencies: Set<String>?) : FilterEntryEvent()
     data class SetQueryNote(val query: String) : FilterEntryEvent()
     data class SetNoteRegex(val isRegex: Boolean) : FilterEntryEvent()
     data class SetQueryPayee(val query: String) : FilterEntryEvent()

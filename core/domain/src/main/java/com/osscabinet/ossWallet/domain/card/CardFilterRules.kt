@@ -84,7 +84,7 @@ data class CardFilterRules(
             queryNote = if (searchRule.isVisible) candidate.queryNote else null,
             queryPayee = if (searchRule.isVisible) candidate.queryPayee else null,
             hasWarranty = if (warrantyRule.isVisible) candidate.hasWarranty else null,
-            linkedTransactionIds = if (linkedRecordsRule.isVisible) candidate.linkedTransactionIds else emptySet()
+            linkedTransactionIds = if (linkedRecordsRule.isVisible) candidate.linkedTransactionIds else null
         )
     }
 
@@ -135,7 +135,8 @@ data class CardFilterRules(
  * Logic for discrete sets of values (e.g. Accounts, Categories, TransactionTypes).
  */
 sealed class CategoricalRule<T> {
-    abstract fun apply(current: Set<T>): Set<T>
+    // null = unconstrained; a non-null (possibly empty) set is an explicit restriction.
+    abstract fun apply(current: Set<T>?): Set<T>?
     abstract fun merge(other: CategoricalRule<T>): CategoricalRule<T>
 
     abstract val isLocked: Boolean
@@ -146,7 +147,7 @@ sealed class CategoricalRule<T> {
 
     /** No restrictions. */
     class Open<T> : CategoricalRule<T>() {
-        override fun apply(current: Set<T>) = current
+        override fun apply(current: Set<T>?) = current
         override fun merge(other: CategoricalRule<T>) = other
         override val isLocked: Boolean = false
         override val lockedValues: Set<T> = emptySet()
@@ -154,7 +155,7 @@ sealed class CategoricalRule<T> {
 
     /** User selection is used, but [forbidden] items are always stripped out. */
     data class Filtered<T>(val forbidden: Set<T>) : CategoricalRule<T>() {
-        override fun apply(current: Set<T>) = current.minus(forbidden)
+        override fun apply(current: Set<T>?) = current?.minus(forbidden)
         override fun merge(other: CategoricalRule<T>): CategoricalRule<T> = when (other) {
             is Open -> this
             is Filtered -> Filtered(forbidden.union(other.forbidden))
@@ -169,8 +170,8 @@ sealed class CategoricalRule<T> {
 
     /** User can only pick from [allowed]. Results in intersection of user choice and [allowed]. */
     data class Limited<T>(val allowed: Set<T>) : CategoricalRule<T>() {
-        override fun apply(current: Set<T>): Set<T> {
-            return if (current.isEmpty()) allowed else current.intersect(allowed)
+        override fun apply(current: Set<T>?): Set<T>? {
+            return if (current == null) allowed else current.intersect(allowed)
         }
 
         override fun merge(other: CategoricalRule<T>): CategoricalRule<T> = when (other) {
@@ -187,7 +188,7 @@ sealed class CategoricalRule<T> {
 
     /** Hard override. The selection is always exactly [forced] regardless of input. */
     data class Locked<T>(val forced: Set<T>) : CategoricalRule<T>() {
-        override fun apply(current: Set<T>) = forced
+        override fun apply(current: Set<T>?) = forced
         override fun merge(other: CategoricalRule<T>): CategoricalRule<T> = when (other) {
             is Locked -> Locked(forced.intersect(other.forced))
             is Disabled -> other
@@ -198,9 +199,9 @@ sealed class CategoricalRule<T> {
         override val lockedValues: Set<T> = forced
     }
 
-    /** Effectively acts as "Hide All" or "Ignore Filter" for this field. */
+    /** Effectively acts as "Hide All" or "Ignore Filter" for this field: unconstrained. */
     class Disabled<T> : CategoricalRule<T>() {
-        override fun apply(current: Set<T>) = emptySet<T>()
+        override fun apply(current: Set<T>?): Set<T>? = null
         override fun merge(other: CategoricalRule<T>) = this
         override val isLocked: Boolean = true
         override val lockedValues: Set<T> = emptySet()

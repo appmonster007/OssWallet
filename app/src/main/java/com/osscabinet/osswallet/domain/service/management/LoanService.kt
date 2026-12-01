@@ -10,6 +10,7 @@ import com.osscabinet.ossWallet.domain.model.LoanSummary
 import com.osscabinet.ossWallet.domain.model.LoanType
 import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.model.TransactionFilter
+import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import com.osscabinet.ossWallet.domain.service.currency.CurrencyService
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
 import com.osscabinet.ossWallet.domain.service.filter.TransactionFilterService
@@ -232,7 +233,7 @@ object LoanService {
         allCategories: List<com.osscabinet.ossWallet.domain.model.Category> = emptyList()
     ): TransactionFilter {
         val expandedCategoryIds = if (allCategories.isNotEmpty() && loan.categoryIds.isNotEmpty()) {
-            TransactionFilterService.expandCategoryIds(loan.categoryIds.toList(), allCategories).toSet()
+            CategoryHierarchyCache.build(allCategories).expand(loan.categoryIds)
         } else loan.categoryIds
 
         return TransactionFilter(

@@ -176,13 +176,15 @@ fun AeonFilterSelection(
                                         color = if (isSelected) AppColors.primary else AppColors.contentPrimary
                                     )
                                     val detailText = buildString {
-                                        if (filter.filter.categoryIds.isEmpty()) append("All Categories")
-                                        else append("${filter.filter.categoryIds.size} Categories")
+                                        val categoryIds = filter.filter.categoryIds
+                                        val accountIds = filter.filter.accountIds
+                                        if (categoryIds.isNullOrEmpty()) append("All Categories")
+                                        else append("${categoryIds.size} Categories")
 
                                         append(" • ")
 
-                                        if (filter.filter.accountIds.isEmpty()) append("All Active")
-                                        else append("${filter.filter.accountIds.size} Accounts")
+                                        if (accountIds.isNullOrEmpty()) append("All Active")
+                                        else append("${accountIds.size} Accounts")
                                     }
                                     Text(
                                         detailText,

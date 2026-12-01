@@ -274,7 +274,7 @@ class TransactionViewModel @Inject constructor(
         ) { absoluteTxs, currentFilter, allAccounts, allCategories, search ->
             val activeIds = allAccounts.filter { !it.isArchived }.map { it.id }.toSet()
             val effectiveFilter = currentFilter.copy(
-                accountIds = currentFilter.accountIds.ifEmpty { activeIds }
+                accountIds = currentFilter.accountIds ?: activeIds
             )
             if (search == null) {
                 TransactionFilterService.filterTransactionsWithBalance(absoluteTxs, effectiveFilter)
@@ -306,7 +306,7 @@ class TransactionViewModel @Inject constructor(
             if (search != null && !search.scopedToFilter) return@combine absoluteTxs
             val (timelineRange, accountIds) = filterKey
             val activeIds = allAccounts.filter { !it.isArchived }.map { it.id }.toSet()
-            val effectiveAccountIds = accountIds.ifEmpty { activeIds }
+            val effectiveAccountIds = accountIds ?: activeIds
             val (_, endTime) = TimelineService.getDateRange(timelineRange)
 
             absoluteTxs

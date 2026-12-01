@@ -354,7 +354,7 @@ class CardAggregationServiceTest {
         // The balance call (card filter stripped of type/amount) sees the TRUE balance.
         coEvery {
             TransactionAggregationService.getSummaryByAccountAndCurrency(
-                any(), any(), match { f -> f.transactionTypes.isEmpty() && f.minAmount == null }, any()
+                any(), any(), match { f -> f.transactionTypes == null && f.minAmount == null }, any()
             )
         } returns Result.success(mapOf("acc1" to mapOf("USD" to fs(income = "5000.00"))))
         // The period call (card filter untouched) sees only what the card's own filter allows.
@@ -413,7 +413,7 @@ class CardAggregationServiceTest {
 
         coVerify {
             TransactionAggregationService.getSummaryByCurrencyByDay(
-                any(), any(), withArg { filter: TransactionFilter -> assertEquals(emptySet<Long>(), filter.categoryIds) }, any()
+                any(), any(), withArg { filter: TransactionFilter -> assertEquals(null, filter.categoryIds) }, any()
             )
         }
     }
@@ -648,7 +648,7 @@ class CardAggregationServiceTest {
         } returns flowOf(listOf(id4, id10))
         // Basis query (account+time only) returns all three, including the excluded id5.
         every {
-            queryService.observeFilteredTransactions(any(), match { f -> f.categoryIds.isEmpty() }, isNull())
+            queryService.observeFilteredTransactions(any(), match { f -> f.categoryIds == null }, isNull())
         } returns flowOf(listOf(id4, id5, id10))
         coEvery { TransactionAggregationService.getSummaryByAccountAndCurrency(any(), any(), any(), any()) } returns
             Result.success(mapOf("acc1" to mapOf("USD" to fs(income = "1000.00"))))

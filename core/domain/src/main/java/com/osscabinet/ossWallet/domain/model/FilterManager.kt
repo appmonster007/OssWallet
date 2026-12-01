@@ -132,12 +132,14 @@ class FilterManager {
     }
 
     /**
-     * Unions non-null sets across [sets] (OR within the field). If any entry is null
-     * (unconstrained — matches anything), the whole union is unconstrained too, since
-     * OR-ing "matches anything" with any other constraint still matches anything.
+     * Unions non-null sets across [sets] (OR within the field). A null entry means that
+     * particular filter layer has no opinion on this field (e.g. the always-present "base"
+     * filter only sets the timeline), so it's skipped rather than forcing the whole union to
+     * unconstrained — only when every layer is null does the merge stay unconstrained.
      */
     private fun <T> unionOrUnconstrained(sets: List<Set<T>?>): Set<T>? {
-        if (sets.any { it == null }) return null
-        return sets.flatMap { it!! }.toSet()
+        val constrained = sets.filterNotNull()
+        if (constrained.isEmpty()) return null
+        return constrained.flatMap { it }.toSet()
     }
 }

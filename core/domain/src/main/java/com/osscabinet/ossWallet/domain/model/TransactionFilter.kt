@@ -72,14 +72,9 @@ private fun <T> mergeSets(base: Set<T>?, other: Set<T>?): Set<T>? {
 }
 
 /**
- * Layers [next] over this filter: a field [next] explicitly sets (non-null, or non-null-tags
- * for [TransactionFilter.matchAllTags]) replaces this filter's value outright; a field [next]
- * leaves at its unset default keeps this filter's value. Unlike [merge] — which *narrows* two
- * filters together via set intersection, for scoping a card's own filter against what a screen
- * inherits — this is for layering an always-present preset/base filter with a later, complete
- * snapshot of the user's own edits, where the later snapshot must be able to fully replace
- * anything the earlier layer set (clearing a field, or picking a disjoint value), not just add
- * to it. Used by FilterManager to fold its layers together in insertion order.
+ * Layers [next] over this filter: each field [next] explicitly sets replaces this filter's
+ * value; a field left at its unset default keeps this filter's value. Unlike [merge] (which
+ * intersects sets to narrow), this overrides - used by FilterManager to fold layers together.
  */
 fun TransactionFilter.overlayWith(next: TransactionFilter): TransactionFilter = copy(
     timelineRange = next.timelineRange,

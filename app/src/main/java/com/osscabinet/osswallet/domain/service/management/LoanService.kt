@@ -237,8 +237,7 @@ object LoanService {
         } else loan.categoryIds
 
         return TransactionFilter(
-            // Loan's own set fields use emptySet() to mean "unscoped" (all values match);
-            // TransactionFilter uses null for that, so an empty Loan set maps to null here.
+            // Loan's emptySet() ("unscoped") must map to TransactionFilter's null ("unconstrained").
             categoryIds = expandedCategoryIds.ifEmpty { null },
             tags = loan.tags.ifEmpty { null },
             accountIds = if (loan.linkedAccountId.isBlank()) null else setOf(loan.linkedAccountId),

@@ -153,16 +153,7 @@ sealed class CategoricalRule<T> {
         override val lockedValues: Set<T> = emptySet()
     }
 
-    /**
-     * User selection is used, but [forbidden] items are stripped out of it.
-     *
-     * Only strips from an EXPLICIT selection: when [current] is null (unconstrained/"matches
-     * everything"), there is no enumerable universe of values here to subtract [forbidden] from,
-     * so it is left unconstrained rather than silently guessed at. A caller that needs "everything
-     * except [forbidden]" enforced even when the user hasn't constrained this field must resolve
-     * that against the field's actual value universe before this rule sees it — this rule alone
-     * cannot do it. Currently has zero production call sites (unit-test-only).
-     */
+    /** Strips [forbidden] from an explicit selection; leaves a null (unconstrained) [current] as-is. */
     data class Filtered<T>(val forbidden: Set<T>) : CategoricalRule<T>() {
         override fun apply(current: Set<T>?) = current?.minus(forbidden)
         override fun merge(other: CategoricalRule<T>): CategoricalRule<T> = when (other) {

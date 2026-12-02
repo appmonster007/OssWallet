@@ -568,9 +568,7 @@ internal fun CreateFilterRequest.toTransactionFilter(): TransactionFilter {
         isNoteRegex = isNoteRegex,
         queryPayee = queryPayee,
         isPayeeRegex = isPayeeRegex,
-        // The DTO's list fields default to an empty list when the API caller omits them;
-        // TransactionFilter uses null (not emptySet()) to mean "unconstrained", so an
-        // omitted/empty list must map to null here, not to an explicit "match nothing".
+        // An omitted DTO list defaults to empty, which must map to null (unconstrained), not emptySet().
         categoryIds = categoryIds.toSet().ifEmpty { null },
         accountIds = accountIds.toSet().ifEmpty { null },
         paymentMethods = paymentMethods.mapNotNull { m ->
@@ -687,9 +685,7 @@ internal fun CardFilterUpdateDto.toDomain(): TransactionFilter {
         timelineRange = timelineRange,
         queryNote = queryNote,
         queryPayee = queryPayee,
-        // Same boundary conversion as CreateFilterRequest.toTransactionFilter above: the DTO's
-        // list fields default to empty when the caller omits them, which must map to null
-        // (unconstrained), not to an explicit "match nothing".
+        // Same empty-to-null boundary conversion as CreateFilterRequest.toTransactionFilter above.
         categoryIds = categoryIds.toSet().ifEmpty { null },
         accountIds = accountIds.toSet().ifEmpty { null },
         transactionTypes = transactionTypes.mapNotNull { t ->

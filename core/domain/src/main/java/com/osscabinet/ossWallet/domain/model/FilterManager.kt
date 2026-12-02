@@ -4,13 +4,7 @@ import com.osscabinet.ossWallet.domain.model.timeline.TimelineRange
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * Lightweight filter manager that layers multiple named TransactionFilters into a single
- * merged filter, in the order they were first added (see [mergeFilters]/[overlayWith]): a
- * later layer's explicitly set fields replace an earlier layer's, so e.g. a "manual" layer
- * added after a "base"/preset layer can fully override it field by field, not just add to it.
- * Adding/removing filters automatically recomputes the merged filter.
- */
+/** Layers named TransactionFilters into one, later layers overriding earlier ones field by field (see [overlayWith]). */
 class FilterManager {
     private val activeFilters = mutableMapOf<String, TransactionFilter>()
 
@@ -82,22 +76,7 @@ class FilterManager {
      */
     fun getFilterCount(): Int = activeFilters.size
 
-    /**
-     * Layers multiple TransactionFilters in insertion order (map iteration preserves it, and
-     * re-setting an existing key keeps its original position), each later filter's explicitly
-     * set fields replacing the accumulated result via [overlayWith].
-     *
-     * This is deliberately an override, not a union: callers add filters under stable keys
-     * like "base"/"transient" (a screen's always-present preset, which only ever sets a few
-     * fields) and "manual" (the user's own, always-complete current selection). "manual" must
-     * be able to fully replace — including clearing to null/unconstrained, or to an explicit
-     * empty "match nothing" — whatever a preset layer set for the same field; unioning the two
-     * together would make a field the user explicitly cleared or changed keep reappearing
-     * because the preset layer that set it originally never goes away.
-     *
-     * @param filters List of TransactionFilters to merge, in layering order (earliest first)
-     * @return The layered TransactionFilter
-     */
+    /** Folds [filters] via [overlayWith], in insertion order - deliberately an override, not a union. */
     private fun mergeFilters(filters: List<TransactionFilter>): TransactionFilter {
         val default = TransactionFilter(timelineRange = TimelineRange.AllTime(excludeFuture = true))
         return filters.fold(default) { acc, next -> acc.overlayWith(next) }

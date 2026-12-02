@@ -511,13 +511,9 @@ class TransactionViewModel @Inject constructor(
         if (transient) {
             _navigationMode.value = RecordNavigationMode.TRANSIENT
             if (filter != null) {
-                // Seeds "manual" directly rather than a separate always-present preset layer:
-                // this is a one-time starting point for the user's own editing, not a permanent
-                // lock. A persistent preset layer would keep reasserting itself underneath any
-                // field the user clears back to unconstrained (e.g. "select all accounts"),
-                // since overlayWith treats null as "no opinion, inherit from below" - so e.g.
-                // opening Records from an account and then tapping "select all accounts" would
-                // silently snap back to just that account instead of actually showing all of them.
+                // Seeds "manual" (a one-time starting point), not a separate permanent layer -
+                // the latter would keep reasserting itself whenever the user clears a field back
+                // to unconstrained, since overlayWith treats null as "inherit from below".
                 transientFilterManager.setFilter("manual", filter)
             }
         } else {

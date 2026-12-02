@@ -172,9 +172,6 @@ class LoanServiceTest {
 
     @Test
     fun `loan filter maps unscoped fields to null, not emptySet, so it matches everything`() {
-        // Loan's own set fields default to emptySet() meaning "unscoped"; TransactionFilter
-        // uses null for that. Leaving any of these as emptySet() here would make the filter
-        // match zero transactions instead of all of them.
         val loan = makeLoan()
         val filter = LoanService.buildTransactionFilter(loan)
         assertNull(filter.categoryIds)

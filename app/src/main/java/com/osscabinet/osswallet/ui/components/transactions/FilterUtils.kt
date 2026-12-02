@@ -66,6 +66,15 @@ fun countActiveFilters(
     // 10. Tags
     if (filter.tags != baseFilter.tags || filter.matchAllTags != baseFilter.matchAllTags) count++
 
+    // 11. Warranty
+    if (filter.hasWarranty != baseFilter.hasWarranty ||
+        filter.warrantyExpirationStart != baseFilter.warrantyExpirationStart ||
+        filter.warrantyExpirationEnd != baseFilter.warrantyExpirationEnd
+    ) count++
+
+    // 12. Linked transactions
+    if (filter.linkedTransactionIds != baseFilter.linkedTransactionIds) count++
+
     return count
 }
 

@@ -41,6 +41,10 @@ enum class ScreenContext {
      * DASHBOARD: Always false (independent widgets)
      * ACCOUNTS_VIEW: Always true (unified history)
      * ANALYTICS / ACCOUNT_DETAIL: Depends on the "Common Filter" toggle
+     *
+     * Whenever this returns true, the screen must also disable each card's filter sheet (as
+     * AnalyticsScreen does) - it bypasses CardFilterRules.timelineRule, so a sheet edit would be
+     * silently discarded at compute time yet still corrupt the card's persisted config.
      */
     fun ownsTimeline(commonFilterEnabled: Boolean): Boolean = when (this) {
         DASHBOARD -> false

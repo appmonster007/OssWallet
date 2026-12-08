@@ -317,7 +317,6 @@ fun AnalyticsScreen(
                                                     onAdd = transactionViewModel::addTag
                                                 )
                                             ),
-                                            disableFilterSheet = commonFilterEnabled,
                                         )
                                     }
                                 }

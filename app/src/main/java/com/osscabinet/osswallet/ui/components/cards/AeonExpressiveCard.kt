@@ -422,7 +422,7 @@ fun AeonExpressiveCard(
 
             Spacer(modifier = Modifier.height(AeonTheme.dimensions.spacingSm))
 
-            if (timelineMode && filter != null && onFilterChange != null) {
+            if (timelineMode && filterEnabled && filter != null && onFilterChange != null) {
                 AeonTimelinePeriodSelector(
                     currentRange = filter.timelineRange,
                     onRangeSelected = { onFilterChange(filter.copy(timelineRange = it)) },
@@ -568,7 +568,7 @@ fun AeonExpressiveCard(
                     ) { flipped ->
                         if (!flipped) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                if (timelineMode && filter != null && onFilterChange != null) {
+                                if (timelineMode && filterEnabled && filter != null && onFilterChange != null) {
                                     AeonTimelinePeriodSelector(
                                         currentRange = filter.timelineRange,
                                         onRangeSelected = { onFilterChange(filter.copy(timelineRange = it)) },

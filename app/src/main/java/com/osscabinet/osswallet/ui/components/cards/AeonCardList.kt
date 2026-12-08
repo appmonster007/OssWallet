@@ -113,7 +113,9 @@ fun AeonCardList(
     callbacks: AeonInteractionCallbacks = AeonInteractionCallbacks(),
     baseFilter: TransactionFilter = TransactionFilter(),
     screenRules: CardFilterRules = CardFilterRules.DEFAULT,
-    disableFilterSheet: Boolean = false,
+    // Defaults to the screen/card-input invariant itself rather than requiring every call site to
+    // remember to pass it in sync with cardInput.screenOwnsTimeline (see ScreenContext.ownsTimeline).
+    disableFilterSheet: Boolean = cardInput.screenOwnsTimeline,
     header: @Composable (LazyItemScope.() -> Unit)? = null,
     cardDataMap: ImmutableMap<String, CardComputeState> = persistentMapOf(),
     state: LazyListState = rememberLazyListState(),

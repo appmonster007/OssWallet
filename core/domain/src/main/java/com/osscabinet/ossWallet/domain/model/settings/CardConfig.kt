@@ -42,9 +42,12 @@ enum class ScreenContext {
      * ACCOUNTS_VIEW: Always true (unified history)
      * ANALYTICS / ACCOUNT_DETAIL: Depends on the "Common Filter" toggle
      *
-     * Whenever this returns true, the screen must also disable each card's filter sheet (as
-     * AnalyticsScreen does) - it bypasses CardFilterRules.timelineRule, so a sheet edit would be
-     * silently discarded at compute time yet still corrupt the card's persisted config.
+     * Whenever this returns true, the card's filter sheet (and its quick timeline-period selector)
+     * must also be disabled - it bypasses CardFilterRules.timelineRule, so an edit through either
+     * would be silently discarded at compute time yet still corrupt the card's persisted config.
+     * AeonCardList.disableFilterSheet defaults to CardInput.screenOwnsTimeline (which calls this),
+     * so call sites no longer need to pass it in manually - don't override that default with a
+     * value that could drift out of sync with this function's result.
      */
     fun ownsTimeline(commonFilterEnabled: Boolean): Boolean = when (this) {
         DASHBOARD -> false

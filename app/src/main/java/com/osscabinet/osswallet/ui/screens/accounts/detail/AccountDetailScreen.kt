@@ -106,6 +106,7 @@ import com.osscabinet.ossWallet.ui.components.entry.EntrySwitchRow
 import com.osscabinet.ossWallet.ui.components.navigation.NavigationTab
 import com.osscabinet.ossWallet.ui.components.navigation.TransactionFabMenu
 import com.osscabinet.ossWallet.ui.components.navigation.UnifiedPillNavigation
+import com.osscabinet.ossWallet.ui.screens.dashboard.quickadd.QuickAddSheet
 import com.osscabinet.ossWallet.ui.components.scrollBottomPadding
 import com.osscabinet.ossWallet.ui.components.transactions.RecentActivitiesScreen
 import com.osscabinet.ossWallet.ui.components.transactions.TransactionFilterPill
@@ -237,6 +238,7 @@ fun AccountDetailScreen(
     var showResetConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var showAddCardDialog by rememberSaveable { mutableStateOf(false) }
     var isFabExpanded by remember { mutableStateOf(false) }
+    var showQuickAddSheet by remember { mutableStateOf(false) }
     var editingCardId by remember { mutableStateOf<String?>(null) }
     val cardReorderState = rememberAeonCardReorderState()
 
@@ -562,41 +564,47 @@ fun AccountDetailScreen(
                     tabs = tabs,
                     fabPaddingBottom = 16.dp + navigationBarHeight,
                     isFabExpanded = isFabExpanded,
-                    onFabToggle = { if (expandableFabEnabled) isFabExpanded = it },
+                    onFabToggle = { isFabExpanded = it },
                     onFabClick = {
-                        if (!expandableFabEnabled) {
-                            navigate {
-                                actions.onAddTransactionClick(
-                                    config.accountId,
-                                    EntryMode.EXPENSE,
-                                    null
-                                )
-                            }
+                        if (expandableFabEnabled) {
+                            isFabExpanded = !isFabExpanded
+                        } else {
+                            showQuickAddSheet = true
                         }
                     },
-                    fabMenu = if (expandableFabEnabled) {
-                        {
-                            TransactionFabMenu(
-                                isExpanded = isFabExpanded,
-                                templates = allTemplates,
-                                categories = categories,
-                                onAddClick = { type, templateId ->
-                                    isFabExpanded = false
-                                    navigate {
-                                        actions.onAddTransactionClick(
-                                            config.accountId,
-                                            type,
-                                            templateId
-                                        )
-                                    }
-                                }
-                            )
+                    onFabLongPress = {
+                        if (expandableFabEnabled) {
+                            showQuickAddSheet = true
+                        } else {
+                            isFabExpanded = true
                         }
-                    } else null
+                    },
+                    fabMenu = {
+                        TransactionFabMenu(
+                            isExpanded = isFabExpanded,
+                            templates = allTemplates,
+                            categories = categories,
+                            onAddClick = { type, templateId ->
+                                isFabExpanded = false
+                                navigate {
+                                    actions.onAddTransactionClick(
+                                        config.accountId,
+                                        type,
+                                        templateId
+                                    )
+                                }
+                            }
+                        )
+                    }
                 )
 
                 // 2. Snackbar Layer
                 AeonSnackbarHost(hostState = snackbarHostState)
+
+                // 2b. Quick Add Sheet (when FAB menu is disabled)
+                if (showQuickAddSheet) {
+                    QuickAddSheet(onDismiss = { showQuickAddSheet = false })
+                }
 
                 // 3. Top Bar Layer (Layer 3 - Floating Pills)
                 AeonTopAppBar(

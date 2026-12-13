@@ -433,6 +433,13 @@ object TimelineService {
          * exclude. Defaults to null, which computes totals from [transactions] as before.
          */
         totalsBasis: List<TransactionWithBalance>? = null,
+        /**
+         * Balance of every ledger just before the window opened (accountId -> currency -> balance,
+         * each in its own currency). Seeds the headers' running state so an account with no row in
+         * the window still contributes its real balance, not zero. Ledgers that do have rows seed
+         * from their first row's before-balance when absent here.
+         */
+        balanceBaseline: Map<String, Map<String, BigDecimal>> = emptyMap(),
     ): List<TransactionGroup> {
         val accountMap = accounts.associateBy { it.id }
         val categoryMap = categories.associateBy { it.id }
@@ -516,22 +523,31 @@ object TimelineService {
         val totalsBasisGroupsMap = totalsBasis?.groupBy { getGroupKey(it.transaction.timestamp, groupingType) }
 
         // 2. Optimized O(N) Balance Calculation for Headers using Anchor & Delta
-        val sortedHistory = absoluteHistory.sortedBy { it.transaction.timestamp }
+        val sortedHistory = absoluteHistory.sortedWith(compareBy({ it.transaction.timestamp }, { it.transaction.id }))
         val sortedGroupKeys = groupsMap.keys.sorted()
 
         val openingBalancesMap = mutableMapOf<String, Map<String, BigDecimal>>()
         val closingBalancesMap = mutableMapOf<String, Map<String, BigDecimal>>()
-        // Running balances start at zero; an account's opening balance is already one of its history rows.
-        val currentAccountBalances =
-            accounts.associate { it.id to BigDecimal.ZERO }.toMutableMap()
+
+        // One running balance per (account, currency) ledger, in that currency's own units.
+        val ledgerBalances = mutableMapOf<Pair<String, String>, BigDecimal>()
+        balanceBaseline.forEach { (accountId, byCurrency) ->
+            byCurrency.forEach { (currency, balance) -> ledgerBalances[accountId to currency] = balance }
+        }
+        // A ledger the baseline does not cover starts where its first row's balance-before says.
+        // Rows without per-currency balances (not built by LedgerService) fall back to the blended
+        // account-currency balance, keyed under the account's currency.
+        sortedHistory.forEach { row ->
+            val accountId = row.transaction.accountId ?: return@forEach
+            val ledger = ledgerOf(row, accountMap, baseCurrency)
+            ledgerBalances.getOrPut(accountId to ledger.currency) { ledger.before }
+        }
 
         fun captureBalances(): Map<String, BigDecimal> {
             val balancesByCurrency = mutableMapOf<String, BigDecimal>()
-            currentAccountBalances.forEach { (accId, balance) ->
-                val account = accountMap[accId]
-                val currency = account?.currencyCode ?: baseCurrency
-                balancesByCurrency[currency] =
-                    (balancesByCurrency[currency] ?: BigDecimal.ZERO).add(balance)
+            ledgerBalances.forEach { (ledgerKey, balance) ->
+                val currency = ledgerKey.second
+                balancesByCurrency[currency] = (balancesByCurrency[currency] ?: BigDecimal.ZERO).add(balance)
             }
             return balancesByCurrency
         }
@@ -546,7 +562,8 @@ object TimelineService {
                 if (txKey > key) break
 
                 txWithBalance.transaction.accountId?.let { accId ->
-                    currentAccountBalances[accId] = txWithBalance.balanceAfter
+                    val ledger = ledgerOf(txWithBalance, accountMap, baseCurrency)
+                    ledgerBalances[accId to ledger.currency] = ledger.after
                 }
                 historyIdx++
             }
@@ -611,6 +628,24 @@ object TimelineService {
                 ),
                 transactions = groupItems
             )
+        }
+    }
+
+    private data class LedgerPosition(val currency: String, val before: BigDecimal, val after: BigDecimal)
+
+    /** The (currency, before, after) of the ledger a history row belongs to. */
+    private fun ledgerOf(
+        row: TransactionWithBalance,
+        accountMap: Map<String, Account>,
+        baseCurrency: String
+    ): LedgerPosition {
+        val before = row.currencyBalanceBefore
+        val after = row.currencyBalanceAfter
+        return if (before != null && after != null) {
+            LedgerPosition(row.transaction.currency, before, after)
+        } else {
+            val accountCurrency = accountMap[row.transaction.accountId]?.currencyCode ?: baseCurrency
+            LedgerPosition(accountCurrency, row.balanceBefore, row.balanceAfter)
         }
     }
 

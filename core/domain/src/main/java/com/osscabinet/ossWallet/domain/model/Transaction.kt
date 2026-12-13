@@ -41,7 +41,18 @@ data class TransactionWithBalance(
     @Serializable(with = BigDecimalSerializer::class)
     val balanceBefore: BigDecimal,
     @Serializable(with = BigDecimalSerializer::class)
-    val balanceAfter: BigDecimal
+    val balanceAfter: BigDecimal,
+    /**
+     * Balance of this row's own (account, currency) ledger immediately before / after it, in the
+     * transaction's currency with no conversion. [balanceBefore]/[balanceAfter] blend every
+     * currency of the account into the account's primary currency at today's rates; these do not,
+     * so they are what per-currency headers are built from. Null for rows not built by
+     * [com.osscabinet.ossWallet.domain.service.ledger.LedgerService] (previews, projections).
+     */
+    @Serializable(with = BigDecimalSerializer::class)
+    val currencyBalanceBefore: BigDecimal? = null,
+    @Serializable(with = BigDecimalSerializer::class)
+    val currencyBalanceAfter: BigDecimal? = null
 )
 
 /**

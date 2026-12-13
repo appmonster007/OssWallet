@@ -114,4 +114,47 @@ class LedgerServiceTest {
         assertEquals(listOf("90.00", "70.00", "40.00"), result.map { it.balanceAfter.toPlainString() })
         assertEquals(listOf(day0, day1, day2), result.map { it.transaction.timestamp })
     }
+
+    @Test
+    fun `withBalances runs an unconverted ledger per currency from its own baseline`() {
+        fun tx(id: Long, amount: String, currency: String, at: Long) = Transaction(
+            id = id, name = "t$id", amount = bd(amount), timestamp = at, currency = currency,
+            transactionType = TransactionType.EXPENSE, accountId = "A", categoryId = 1000L
+        )
+        val rows = listOf(
+            tx(1, "-100", "USD", day0),
+            tx(2, "50", "EUR", day0),
+            tx(3, "-20", "USD", day1)
+        )
+
+        // The blended ledger converts EUR at 2 USD; the per-currency ledgers must ignore that.
+        val result = LedgerService.withBalances(
+            rows,
+            startingBalances = mapOf("A" to bd("1400")),
+            scale = 2,
+            currencyStartingBalances = mapOf("A" to mapOf("USD" to bd("1000"), "EUR" to bd("200")))
+        ) { if (it.currency == "EUR") it.amount.multiply(bd("2")) else it.amount }
+            .associateBy { it.transaction.id }
+
+        assertEquals("1000.00", result.getValue(1).currencyBalanceBefore!!.toPlainString())
+        assertEquals("900.00", result.getValue(1).currencyBalanceAfter!!.toPlainString())
+        assertEquals("200.00", result.getValue(2).currencyBalanceBefore!!.toPlainString())
+        assertEquals("250.00", result.getValue(2).currencyBalanceAfter!!.toPlainString())
+        assertEquals("900.00", result.getValue(3).currencyBalanceBefore!!.toPlainString())
+        assertEquals("880.00", result.getValue(3).currencyBalanceAfter!!.toPlainString())
+        // Blended ledger: 1400 - 100 + 100 - 20.
+        assertEquals("1380.00", result.getValue(3).balanceAfter.toPlainString())
+    }
+
+    @Test
+    fun `withBalances defaults each currency ledger to zero without a baseline`() {
+        val tx = Transaction(
+            id = 1, name = "t", amount = bd("-5"), timestamp = day0, currency = "EUR",
+            transactionType = TransactionType.EXPENSE, accountId = "A", categoryId = 1000L
+        )
+        val row = LedgerService.withBalances(listOf(tx), emptyMap(), scale = 2) { it.amount }.single()
+
+        assertEquals("0.00", row.currencyBalanceBefore!!.toPlainString())
+        assertEquals("-5.00", row.currencyBalanceAfter!!.toPlainString())
+    }
 }

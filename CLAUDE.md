@@ -158,6 +158,7 @@ Widget files live in `widget/`. Glance composables use `androidx.glance.*` — n
 | `FilterService` / `TransactionFilterService` | Applies `TransactionFilter` predicates |
 | `TimelineService` / `TimelineGroupingService` | Groups transactions by time range |
 | `PlannedPaymentService` | Recurrence calculation and occurrence generation |
+| `LedgerService` / `LedgerBaselineService` | Running balances per account and per (account, currency) ledger; the baseline (accountId → currency → balance before the window) both the row balances and the timeline group headers' opening/closing balances are folded from |
 
 ---
 

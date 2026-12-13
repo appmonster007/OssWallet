@@ -21,11 +21,11 @@ import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.model.TransactionFilter
 import com.osscabinet.ossWallet.domain.model.TransactionWithBalance
 import com.osscabinet.ossWallet.domain.model.balanceBasis
-import com.osscabinet.ossWallet.domain.model.timeline.TimelineRange
 import com.osscabinet.ossWallet.domain.repository.TransactionRepository
-import com.osscabinet.ossWallet.domain.service.aggregation.TransactionAggregationService
 import com.osscabinet.ossWallet.domain.service.currency.CurrencyService
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
+import com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline
+import com.osscabinet.ossWallet.domain.service.ledger.LedgerBaselineService
 import com.osscabinet.ossWallet.domain.service.ledger.LedgerService
 import com.osscabinet.ossWallet.domain.service.query.DatabaseQueryService
 import com.osscabinet.ossWallet.domain.service.search.AmountSpec
@@ -334,11 +334,18 @@ class TransactionRepositoryImpl @Inject constructor(
         return getFilteredTransactionsBasis(profileId, filter.balanceBasis()).flatMapLatest { basis ->
             flow {
                 val accounts = accountDao.getAllAccountsSync(profileId).map { it.toDomain() }
-                loadStartingBalances(profileId, filter, basis, accounts, baseCurrency, exchangeRates)
-                    .onSuccess { startingBalances ->
+                // Every ledger's balance just before the window opens: the anchor both the blended
+                // and the per-currency running balances are folded forward from.
+                val baseline = if (basis.isEmpty()) Result.success(LedgerBaseline.EMPTY)
+                else LedgerBaselineService.before(databaseQueryService, profileId, filter, basis.minOf { it.timestamp })
+                baseline
+                    .onSuccess { ledgerBaseline ->
                         val currencyByAccount = accounts.associate { it.id to it.currencyCode }
                         val ledger = LedgerService.withBalances(
-                            basis, startingBalances, CurrencyService.precision
+                            basis,
+                            ledgerBaseline.inAccountCurrency(accounts, baseCurrency, exchangeRates),
+                            CurrencyService.precision,
+                            currencyStartingBalances = ledgerBaseline.byAccountCurrency
                         ) { transaction ->
                             CurrencyService.convertAmount(
                                 amount = transaction.amount,
@@ -359,31 +366,6 @@ class TransactionRepositoryImpl @Inject constructor(
                     .onFailure { emit(Result.failure(it)) }
             }
         }
-    }
-
-    // Each account's balance just before the window opens (the anchor the ledger is rebuilt from),
-    // scoped the same way the basis rows are.
-    private suspend fun loadStartingBalances(
-        profileId: Int,
-        filter: TransactionFilter,
-        basis: List<Transaction>,
-        accounts: List<Account>,
-        baseCurrency: String,
-        exchangeRates: ExchangeRateSnapshot
-    ): Result<Map<String, BigDecimal>> {
-        if (basis.isEmpty()) return Result.success(emptyMap())
-
-        val beforeWindow = TransactionFilter(
-            accountIds = filter.accountIds,
-            timelineRange = TimelineRange.CustomRange(end = basis.minOf { it.timestamp } - 1)
-        )
-        return TransactionAggregationService.getSummaryByAccountAndCurrency(databaseQueryService, profileId, beforeWindow)
-            .map { summaries ->
-                summaries.mapValues { (accountId, byCurrency) ->
-                    val accountCurrency = accounts.find { it.id == accountId }?.currencyCode ?: baseCurrency
-                    CurrencyService.calculateTotalFinancialSummary(byCurrency, accountCurrency, exchangeRates).totalAmount
-                }
-            }
     }
 
     // endregion

@@ -38,11 +38,16 @@ object LedgerService {
      * from its entry in [startingBalances] (zero when absent), amounts are brought into the
      * account's currency by [amountInAccountCurrency], and balances are rounded to [scale] places.
      * Rows come back grouped by account, ordered within it; sort them for display.
+     *
+     * Alongside that blended ledger, each (account, currency) pair gets its own unconverted ledger
+     * seeded from [currencyStartingBalances] (accountId -> currency -> balance, zero when absent);
+     * its before/after land in [TransactionWithBalance.currencyBalanceBefore]/`After`.
      */
     fun withBalances(
         transactions: List<Transaction>,
         startingBalances: Map<String, BigDecimal>,
         scale: Int,
+        currencyStartingBalances: Map<String, Map<String, BigDecimal>> = emptyMap(),
         amountInAccountCurrency: (Transaction) -> BigDecimal
     ): List<TransactionWithBalance> {
         // Rows are keyed by their position, not their id: unsaved or projected transactions can share
@@ -54,13 +59,25 @@ object LedgerService {
                 val ledgerRows = rows.map { (index, tx) ->
                     LedgerRow(index.toLong(), tx.timestamp, amountInAccountCurrency(tx), tieBreaker = tx.id)
                 }
-                rebuild(ledgerRows, startingBalances[accountId ?: ""] ?: BigDecimal.ZERO)
+                val blended = rebuild(ledgerRows, startingBalances[accountId ?: ""] ?: BigDecimal.ZERO)
+                val perCurrency = rows
+                    .groupBy { it.value.currency }
+                    .flatMap { (currency, currencyRows) ->
+                        rebuild(
+                            currencyRows.map { (index, tx) -> LedgerRow(index.toLong(), tx.timestamp, tx.amount, tieBreaker = tx.id) },
+                            currencyStartingBalances[accountId ?: ""]?.get(currency) ?: BigDecimal.ZERO
+                        )
+                    }
+                    .associateBy { it.id }
+                blended.map { it to perCurrency.getValue(it.id) }
             }
-            .map { entry ->
+            .map { (entry, currencyEntry) ->
                 TransactionWithBalance(
                     transaction = transactions[entry.id.toInt()],
                     balanceBefore = entry.balanceBefore.setScale(scale, RoundingMode.HALF_UP),
-                    balanceAfter = entry.balanceAfter.setScale(scale, RoundingMode.HALF_UP)
+                    balanceAfter = entry.balanceAfter.setScale(scale, RoundingMode.HALF_UP),
+                    currencyBalanceBefore = currencyEntry.balanceBefore.setScale(scale, RoundingMode.HALF_UP),
+                    currencyBalanceAfter = currencyEntry.balanceAfter.setScale(scale, RoundingMode.HALF_UP)
                 )
             }
     }

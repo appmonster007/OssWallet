@@ -435,7 +435,9 @@ class CardAggregationServiceTest {
             accounts = listOf(sampleAccount),
             baseCurrency = baseCurrency,
             rates = exchangeRates,
-            startingBalances = mapOf("acc1" to BigDecimal("1000.00"))
+            baseline = com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline(
+                mapOf("acc1" to mapOf("USD" to BigDecimal("1000.00")))
+            )
         )
 
         val oldest = result.first { it.transaction.timestamp == 1L }
@@ -608,7 +610,7 @@ class CardAggregationServiceTest {
             Result.success(mapOf("acc1" to mapOf("USD" to fs(total = "1000.00"))))
         every {
             TimelineService.getGroupedData(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns emptyList()
 
@@ -654,7 +656,7 @@ class CardAggregationServiceTest {
             Result.success(mapOf("acc1" to mapOf("USD" to fs(income = "1000.00"))))
         every {
             TimelineService.getGroupedData(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns emptyList()
 
@@ -666,7 +668,7 @@ class CardAggregationServiceTest {
                     val last = list.maxByOrNull { it.transaction.id }!!
                     assertEquals(0, BigDecimal("1125").compareTo(last.balanceAfter))
                 },
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         }
     }

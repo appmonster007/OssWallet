@@ -27,6 +27,8 @@ import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
 import com.osscabinet.ossWallet.domain.service.financial.CategoryTreeMetrics
 import com.osscabinet.ossWallet.domain.service.financial.FinancialMetrics
 import com.osscabinet.ossWallet.domain.service.financial.FinancialSummary
+import com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline
+import com.osscabinet.ossWallet.domain.service.ledger.LedgerBaselineService
 import com.osscabinet.ossWallet.domain.service.ledger.LedgerService
 import com.osscabinet.ossWallet.domain.service.management.BudgetService
 import com.osscabinet.ossWallet.domain.service.management.LoanService
@@ -528,18 +530,12 @@ object CardAggregationService {
         )
         val txs = queryService.observeFilteredTransactions(profileId, effectiveFilter, limit = 200).first()
 
-        val startingBalances: Map<String, BigDecimal> = if (txs.isNotEmpty()) {
-            val windowStart = txs.minOf { it.timestamp }
-            val balanceFilter = effectiveFilter.toBalanceFilter().copy(
-                timelineRange = TimelineRange.CustomRange(end = windowStart - 1)
-            )
-            TransactionAggregationService.getSummaryByAccountAndCurrency(
-                queryService, profileId, balanceFilter
-            ).getOrDefault(emptyMap()).mapValues { (accountId, byCurrency) ->
-                val accountCurrency = input.accounts.find { it.id == accountId }?.currencyCode ?: input.targetCurrency
-                CurrencyService.calculateTotalFinancialSummary(byCurrency, accountCurrency, input.exchangeRates).netFlow
-            }
-        } else emptyMap()
+        // Every ledger's balance just before the window opens - the one anchor both the per-row
+        // running balances and the group headers' opening/closing balances are folded from.
+        val baseline: LedgerBaseline = if (txs.isNotEmpty()) {
+            LedgerBaselineService.before(queryService, profileId, effectiveFilter, txs.minOf { it.timestamp })
+                .getOrDefault(LedgerBaseline.EMPTY)
+        } else LedgerBaseline.EMPTY
 
         // The running balance must be computed from every row in the window, not just the ones
         // this card's own category/tag/etc. filters leave in `txs` - otherwise an excluded row's
@@ -553,7 +549,7 @@ object CardAggregationService {
             queryService.observeFilteredTransactions(profileId, basisFilter, limit = null).first()
         } else emptyList()
 
-        val balanceById = computeRecentBalances(basisTxs, input.accounts, input.targetCurrency, input.exchangeRates, startingBalances)
+        val balanceById = computeRecentBalances(basisTxs, input.accounts, input.targetCurrency, input.exchangeRates, baseline)
             .associateBy { it.transaction.id }
         val transactionsWithBalance = txs.mapNotNull { balanceById[it.id] }
             .sortedByDescending { it.transaction.timestamp }
@@ -572,6 +568,7 @@ object CardAggregationService {
             // just not the take(20) render cap, so a day's total still counts rows pushed off
             // the rendered slice by newer activity instead of silently dropping them.
             totalsBasis = transactionsWithBalance,
+            balanceBaseline = baseline.byAccountCurrency,
         )
 
         return CardRenderData.RecentActivities(
@@ -693,10 +690,15 @@ object CardAggregationService {
         accounts: List<Account>,
         baseCurrency: String,
         rates: ExchangeRateSnapshot,
-        startingBalances: Map<String, BigDecimal> = emptyMap()
+        baseline: LedgerBaseline = LedgerBaseline.EMPTY
     ): List<TransactionWithBalance> {
         val currencyByAccount = accounts.associate { it.id to it.currencyCode }
-        return LedgerService.withBalances(transactions, startingBalances, CurrencyService.precision) { transaction ->
+        return LedgerService.withBalances(
+            transactions,
+            baseline.inAccountCurrency(accounts, baseCurrency, rates),
+            CurrencyService.precision,
+            currencyStartingBalances = baseline.byAccountCurrency
+        ) { transaction ->
             CurrencyService.convertAmount(
                 amount = transaction.amount,
                 fromCurrency = transaction.currency,

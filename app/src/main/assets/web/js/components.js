@@ -4,7 +4,7 @@ function chipCheckboxes(id, items, selected) {
   return `<div class="chip-group" id="${id}">` +
     items.map(({value, label}) => {
       const checked = selected.includes(value);
-      return `<label class="chip-check ${checked?'active':''}"><input type="checkbox" value="${esc(value)}" ${checked?'checked':''} onchange="this.closest('label').classList.toggle('active',this.checked)"><span>${esc(label)}</span></label>`;
+      return `<label class="chip-check ${checked?'active':''}"><input type="checkbox" value="${esc(value)}" ${checked?'checked':''} onchange="toggleChipGroup(this)"><span>${esc(label)}</span></label>`;
     }).join('') + '</div>';
 }
 

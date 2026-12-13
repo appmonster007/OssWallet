@@ -18,18 +18,8 @@ fun Route.tagRoutes(
     route("/tags") {
         get {
             if (!authenticate(authSessionManager)) return@get
-            try {
-                val tags = tagRepository.getAllTags().first()
-                call.respond(ApiResponse(success = true, data = tags))
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            val tags = tagRepository.getAllTags().first()
+            call.respond(ApiResponse(success = true, data = tags))
         }
     }
 }

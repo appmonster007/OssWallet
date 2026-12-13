@@ -107,7 +107,7 @@ async function renderSettings() {
               ${[['MONDAY','Mon'],['SATURDAY','Sat'],['SUNDAY','Sun']].map(([v,l])=>`
                 <label class="chip-check ${fow===v?'active':''}">
                   <input type="radio" name="set-fow" value="${v}" ${fow===v?'checked':''}
-                    onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(c=>c.classList.remove('active'));this.closest('label').classList.add('active')">
+                    onchange="toggleChipGroup(this)">
                   <span>${l}</span>
                 </label>`).join('')}
             </div>
@@ -140,7 +140,7 @@ async function renderSettings() {
               ${[['system','Auto'],['light','Light'],['dark','Dark']].map(([v,l])=>`
                 <label class="chip-check ${savedTheme===v?'active':''}">
                   <input type="radio" name="set-theme" value="${v}" ${savedTheme===v?'checked':''}
-                    onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(c=>c.classList.remove('active'));this.closest('label').classList.add('active');setThemePref('${v}')">
+                    onchange="toggleChipGroup(this);setThemePref('${v}')">
                   <span>${l}</span>
                 </label>`).join('')}
             </div>

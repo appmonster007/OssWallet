@@ -23,6 +23,19 @@ function esc(str) {
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
+/* Chip-check input onchange handler. Checkboxes toggle their own label's
+   'active' class; radios (mutually exclusive within a .chip-group) clear
+   every sibling chip first, then activate their own label. */
+function toggleChipGroup(inputEl) {
+  const label = inputEl.closest('label');
+  if (inputEl.type === 'checkbox') {
+    label.classList.toggle('active', inputEl.checked);
+  } else {
+    inputEl.closest('.chip-group')?.querySelectorAll('.chip-check').forEach(l => l.classList.remove('active'));
+    label.classList.add('active');
+  }
+}
+
 const ENUM_LABELS = {
   INCOME:'Income', EXPENSE:'Expense', TRANSFER:'Transfer',
   CASH:'Cash', CARD:'Card', BANK_TRANSFER:'Bank Transfer',

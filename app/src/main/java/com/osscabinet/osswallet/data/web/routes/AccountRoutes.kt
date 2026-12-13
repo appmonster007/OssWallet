@@ -62,210 +62,156 @@ fun Route.accountRoutes(
     route("/accounts") {
         get {
             if (!authenticate(authSessionManager)) return@get
-            try {
-                val profileId = settingsRepository.currentProfileId.first()
-                val allTransactions =
-                    transactionRepository.getAllTransactionsSync(profileId)
-                val accounts = accountRepository.getAllAccountsSync(profileId)
+            val profileId = settingsRepository.currentProfileId.first()
+            val allTransactions =
+                transactionRepository.getAllTransactionsSync(profileId)
+            val accounts = accountRepository.getAllAccountsSync(profileId)
 
-                val txByAccount = allTransactions.groupBy { it.accountId }
-                val dtos = accounts.map { account ->
-                    val metrics = computeAccountMetrics(txByAccount[account.id] ?: emptyList())
-                    AccountDto(
-                        id = account.id,
-                        name = account.name,
-                        currency = account.currencyCode,
-                        balance = metrics.balance.toDouble(),
-                        type = account.structureType.name,
-                        colorHex = account.colorHex,
-                        income = metrics.income.toDouble(),
-                        expense = metrics.expense.toDouble(),
-                        transferIn = metrics.transferIn.toDouble(),
-                        transferOut = metrics.transferOut.toDouble(),
-                        distribution = metrics.distribution
-                    )
-                }
-                call.respond(ApiResponse(success = true, data = dtos))
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
+            val txByAccount = allTransactions.groupBy { it.accountId }
+            val dtos = accounts.map { account ->
+                val metrics = computeAccountMetrics(txByAccount[account.id] ?: emptyList())
+                AccountDto(
+                    id = account.id,
+                    name = account.name,
+                    currency = account.currencyCode,
+                    balance = metrics.balance.toDouble(),
+                    type = account.structureType.name,
+                    colorHex = account.colorHex,
+                    income = metrics.income.toDouble(),
+                    expense = metrics.expense.toDouble(),
+                    transferIn = metrics.transferIn.toDouble(),
+                    transferOut = metrics.transferOut.toDouble(),
+                    distribution = metrics.distribution
                 )
             }
+            call.respond(ApiResponse(success = true, data = dtos))
         }
 
         post {
             if (!authenticate(authSessionManager)) return@post
-            try {
-                val profileId = settingsRepository.currentProfileId.first()
-                val req = call.receive<CreateAccountRequest>()
-                val accountId = accountUseCases.createAccountWithInitialBalances(
-                    name = req.name,
-                    initialBalances = if (req.initialBalance != null && req.initialBalance != 0.0)
-                        mapOf(req.currencyCode to req.initialBalance.toString()) else emptyMap(),
-                    currency = req.currencyCode,
-                    structureType = AccountStructureType.fromString(req.structureType),
-                    colorHex = req.colorHex,
-                    icon = req.icon,
-                    allowedCurrencies = req.allowedCurrencies,
-                    profileId = profileId
-                )
+            val profileId = settingsRepository.currentProfileId.first()
+            val req = call.receive<CreateAccountRequest>()
+            val accountId = accountUseCases.createAccountWithInitialBalances(
+                name = req.name,
+                initialBalances = if (req.initialBalance != null && req.initialBalance != 0.0)
+                    mapOf(req.currencyCode to req.initialBalance.toString()) else emptyMap(),
+                currency = req.currencyCode,
+                structureType = AccountStructureType.fromString(req.structureType),
+                colorHex = req.colorHex,
+                icon = req.icon,
+                allowedCurrencies = req.allowedCurrencies,
+                profileId = profileId
+            )
 
-                call.respond(
-                    HttpStatusCode.Created, ApiResponse(
-                        success = true, data = AccountDto(
-                            id = accountId,
-                            name = req.name,
-                            currency = req.currencyCode,
-                            balance = req.initialBalance ?: 0.0,
-                            type = req.structureType
-                        )
+            call.respond(
+                HttpStatusCode.Created, ApiResponse(
+                    success = true, data = AccountDto(
+                        id = accountId,
+                        name = req.name,
+                        currency = req.currencyCode,
+                        balance = req.initialBalance ?: 0.0,
+                        type = req.structureType
                     )
                 )
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            )
         }
 
         get("/{id}") {
             if (!authenticate(authSessionManager)) return@get
-            try {
-                val profileId = settingsRepository.currentProfileId.first()
-                val id = call.parameters["id"]
-                    ?: return@get call.respond(HttpStatusCode.BadRequest, ApiResponse<Unit>(success = false, error = "Invalid id"))
-                val account = accountRepository.getAllAccountsSync(profileId).find { it.id == id }
-                    ?: return@get call.respond(HttpStatusCode.NotFound, ApiResponse<Unit>(success = false, error = "Account not found"))
-                val allTransactions = transactionRepository.getAllTransactionsSync(profileId)
-                val txForAccount = allTransactions.filter { it.accountId == account.id }
-                val metrics = computeAccountMetrics(txForAccount)
-                val categoryMap = categoryRepository.getAllCategoriesSync().associateBy { it.id }
-                val accountMap = accountRepository.getAllAccountsSync(profileId).associateBy { it.id }
-                val recentTx = txForAccount.sortedByDescending { it.timestamp }.take(20).map { it.toDto(categoryMap, accountMap) }
-                val accountDto = AccountDto(
-                    id = account.id, name = account.name, currency = account.currencyCode,
-                    balance = metrics.balance.toDouble(), type = account.structureType.name,
-                    colorHex = account.colorHex,
-                    income = metrics.income.toDouble(), expense = metrics.expense.toDouble(),
-                    transferIn = metrics.transferIn.toDouble(), transferOut = metrics.transferOut.toDouble(),
-                    distribution = metrics.distribution
-                )
-                call.respond(ApiResponse(success = true, data = AccountDetailDto(
-                    account = accountDto,
-                    recentTransactions = recentTx
-                )))
-            } catch (e: Exception) {
-                call.respond(HttpStatusCode.InternalServerError, ApiResponse<Unit>(success = false, error = e.message ?: "Internal error"))
-            }
+            val profileId = settingsRepository.currentProfileId.first()
+            val id = call.parameters["id"]
+                ?: return@get call.respond(HttpStatusCode.BadRequest, ApiResponse<Unit>(success = false, error = "Invalid id"))
+            val account = accountRepository.getAllAccountsSync(profileId).find { it.id == id }
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiResponse<Unit>(success = false, error = "Account not found"))
+            val allTransactions = transactionRepository.getAllTransactionsSync(profileId)
+            val txForAccount = allTransactions.filter { it.accountId == account.id }
+            val metrics = computeAccountMetrics(txForAccount)
+            val categoryMap = categoryRepository.getAllCategoriesSync().associateBy { it.id }
+            val accountMap = accountRepository.getAllAccountsSync(profileId).associateBy { it.id }
+            val recentTx = txForAccount.sortedByDescending { it.timestamp }.take(20).map { it.toDto(categoryMap, accountMap) }
+            val accountDto = AccountDto(
+                id = account.id, name = account.name, currency = account.currencyCode,
+                balance = metrics.balance.toDouble(), type = account.structureType.name,
+                colorHex = account.colorHex,
+                income = metrics.income.toDouble(), expense = metrics.expense.toDouble(),
+                transferIn = metrics.transferIn.toDouble(), transferOut = metrics.transferOut.toDouble(),
+                distribution = metrics.distribution
+            )
+            call.respond(ApiResponse(success = true, data = AccountDetailDto(
+                account = accountDto,
+                recentTransactions = recentTx
+            )))
         }
 
         put("/{id}") {
             if (!authenticate(authSessionManager)) return@put
-            try {
-                val profileId = settingsRepository.currentProfileId.first()
-                val id = call.parameters["id"]
+            val profileId = settingsRepository.currentProfileId.first()
+            val id = call.parameters["id"]
+                ?: return@put call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiResponse<Unit>(success = false, error = "Invalid id")
+                )
+            val existing =
+                accountRepository.getAllAccountsSync(profileId).find { it.id == id }
                     ?: return@put call.respond(
-                        HttpStatusCode.BadRequest,
-                        ApiResponse<Unit>(success = false, error = "Invalid id")
+                        HttpStatusCode.NotFound,
+                        ApiResponse<Unit>(success = false, error = "Account not found")
                     )
-                val existing =
-                    accountRepository.getAllAccountsSync(profileId).find { it.id == id }
-                        ?: return@put call.respond(
-                            HttpStatusCode.NotFound,
-                            ApiResponse<Unit>(success = false, error = "Account not found")
-                        )
-                val req = call.receive<UpdateAccountRequest>()
-                val updated = existing.copy(
-                    name = req.name ?: existing.name,
-                    currencyCode = req.currencyCode ?: existing.currencyCode,
-                    structureType = req.structureType?.let { AccountStructureType.fromString(it) } ?: existing.structureType,
-                    colorHex = req.colorHex ?: existing.colorHex,
-                    icon = req.icon ?: existing.icon,
-                    isArchived = req.isArchived ?: existing.isArchived,
-                    allowedCurrencies = req.allowedCurrencies ?: existing.allowedCurrencies
-                )
-                accountRepository.updateAccount(updated, profileId)
-                val allTransactions =
-                    transactionRepository.getAllTransactionsSync(profileId)
-                val balance = computeAccountMetrics(
-                    allTransactions.filter { it.accountId == updated.id }
-                ).balance
-                call.respond(
-                    ApiResponse(
-                        success = true, data = AccountDto(
-                            id = updated.id,
-                            name = updated.name,
-                            currency = updated.currencyCode,
-                            balance = balance.toDouble(),
-                            type = updated.structureType.name
-                        )
+            val req = call.receive<UpdateAccountRequest>()
+            val updated = existing.copy(
+                name = req.name ?: existing.name,
+                currencyCode = req.currencyCode ?: existing.currencyCode,
+                structureType = req.structureType?.let { AccountStructureType.fromString(it) } ?: existing.structureType,
+                colorHex = req.colorHex ?: existing.colorHex,
+                icon = req.icon ?: existing.icon,
+                isArchived = req.isArchived ?: existing.isArchived,
+                allowedCurrencies = req.allowedCurrencies ?: existing.allowedCurrencies
+            )
+            accountRepository.updateAccount(updated, profileId)
+            val allTransactions =
+                transactionRepository.getAllTransactionsSync(profileId)
+            val balance = computeAccountMetrics(
+                allTransactions.filter { it.accountId == updated.id }
+            ).balance
+            call.respond(
+                ApiResponse(
+                    success = true, data = AccountDto(
+                        id = updated.id,
+                        name = updated.name,
+                        currency = updated.currencyCode,
+                        balance = balance.toDouble(),
+                        type = updated.structureType.name
                     )
                 )
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            )
         }
 
         delete("/{id}") {
             if (!authenticate(authSessionManager)) return@delete
-            try {
-                val id = call.parameters["id"]
-                    ?: return@delete call.respond(
-                        HttpStatusCode.BadRequest,
-                        ApiResponse<Unit>(success = false, error = "Invalid id")
-                    )
-                val profileId = settingsRepository.currentProfileId.first()
-                accountRepository.deleteAccount(id, profileId)
-                call.respond(ApiResponse(success = true, data = mapOf("deleted" to id)))
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
+            val id = call.parameters["id"]
+                ?: return@delete call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiResponse<Unit>(success = false, error = "Invalid id")
                 )
-            }
+            val profileId = settingsRepository.currentProfileId.first()
+            accountRepository.deleteAccount(id, profileId)
+            call.respond(ApiResponse(success = true, data = mapOf("deleted" to id)))
         }
 
         put("/reorder") {
             if (!authenticate(authSessionManager)) return@put
-            try {
-                val profileId = settingsRepository.currentProfileId.first()
-                val req = call.receive<ReorderAccountsRequest>()
-                val allAccounts = accountRepository.getAllAccountsSync(profileId)
-                val accountMap = allAccounts.associateBy { it.id }
-                val reordered = req.accountIds.mapNotNull { accountMap[it] }
-                accountRepository.updateAccounts(reordered, profileId)
-                call.respond(
-                    ApiResponse(
-                        success = true,
-                        data = mapOf("reordered" to reordered.size)
-                    )
+            val profileId = settingsRepository.currentProfileId.first()
+            val req = call.receive<ReorderAccountsRequest>()
+            val allAccounts = accountRepository.getAllAccountsSync(profileId)
+            val accountMap = allAccounts.associateBy { it.id }
+            val reordered = req.accountIds.mapNotNull { accountMap[it] }
+            accountRepository.updateAccounts(reordered, profileId)
+            call.respond(
+                ApiResponse(
+                    success = true,
+                    data = mapOf("reordered" to reordered.size)
                 )
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            )
         }
     }
 }

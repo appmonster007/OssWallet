@@ -19,49 +19,29 @@ fun Route.settingsRoutes(
     route("/settings") {
         get {
             if (!authenticate(authSessionManager)) return@get
-            try {
-                val currency = settingsRepository.currency.first()
-                val precision = settingsRepository.decimalPrecision.first()
-                val profileId = settingsRepository.currentProfileId.first()
-                val showPlannedPayments = settingsRepository.recordsSettings.first().showPlannedPayments
-                call.respond(
-                    ApiResponse(
-                        success = true,
-                        data = SettingsDto(
-                            baseCurrency = currency,
-                            decimalPrecision = precision,
-                            currentProfileId = profileId,
-                            showPlannedPayments = showPlannedPayments
-                        )
+            val currency = settingsRepository.currency.first()
+            val precision = settingsRepository.decimalPrecision.first()
+            val profileId = settingsRepository.currentProfileId.first()
+            val showPlannedPayments = settingsRepository.recordsSettings.first().showPlannedPayments
+            call.respond(
+                ApiResponse(
+                    success = true,
+                    data = SettingsDto(
+                        baseCurrency = currency,
+                        decimalPrecision = precision,
+                        currentProfileId = profileId,
+                        showPlannedPayments = showPlannedPayments
                     )
                 )
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            )
         }
 
         put {
             if (!authenticate(authSessionManager)) return@put
-            try {
-                val req = call.receive<UpdateSettingsRequest>()
-                req.baseCurrency?.let { settingsRepository.saveCurrency(it) }
-                req.decimalPrecision?.let { settingsRepository.saveDecimalPrecision(it) }
-                call.respond(ApiResponse(success = true, data = "Settings updated"))
-            } catch (e: Exception) {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<Unit>(
-                        success = false,
-                        error = "Internal error"
-                    )
-                )
-            }
+            val req = call.receive<UpdateSettingsRequest>()
+            req.baseCurrency?.let { settingsRepository.saveCurrency(it) }
+            req.decimalPrecision?.let { settingsRepository.saveDecimalPrecision(it) }
+            call.respond(ApiResponse(success = true, data = "Settings updated"))
         }
     }
 }

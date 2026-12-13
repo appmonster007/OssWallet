@@ -226,7 +226,7 @@ function buildFilterForm(existing) {
         ${['EXPENSE','INCOME','TRANSFER'].map(t=>`
           <label class="chip-check ${(f.transactionTypes||[]).includes(t)?'active':''}">
             <input type="checkbox" name="fl-type" value="${t}" ${(f.transactionTypes||[]).includes(t)?'checked':''}
-              onchange="this.closest('label').classList.toggle('active',this.checked)">
+              onchange="toggleChipGroup(this)">
             <span>${t.charAt(0)+t.slice(1).toLowerCase()}</span>
           </label>`).join('')}
       </div>
@@ -239,7 +239,7 @@ function buildFilterForm(existing) {
         ${[['CASH','Cash'],['DEBIT_CARD','Debit Card'],['CREDIT_CARD','Credit Card'],['BANK_TRANSFER','Bank Transfer'],['DIGITAL_WALLET','Digital Wallet'],['OTHER','Other']].map(([v,l])=>`
           <label class="chip-check ${(f.paymentMethods||[]).includes(v)?'active':''}">
             <input type="checkbox" name="fl-pm" value="${v}" ${(f.paymentMethods||[]).includes(v)?'checked':''}
-              onchange="this.closest('label').classList.toggle('active',this.checked)">
+              onchange="toggleChipGroup(this)">
             <span>${l}</span>
           </label>`).join('')}
       </div>
@@ -249,7 +249,7 @@ function buildFilterForm(existing) {
         ${[['CLEARED','Cleared'],['UNCLEARED','Uncleared'],['CANCELLED','Cancelled']].map(([v,l])=>`
           <label class="chip-check ${(f.statuses||[]).includes(v)?'active':''}">
             <input type="checkbox" name="fl-status" value="${v}" ${(f.statuses||[]).includes(v)?'checked':''}
-              onchange="this.closest('label').classList.toggle('active',this.checked)">
+              onchange="toggleChipGroup(this)">
             <span>${l}</span>
           </label>`).join('')}
       </div>
@@ -278,15 +278,15 @@ function buildFilterForm(existing) {
       <div class="chip-group">
         <label class="chip-check ${f.hasWarranty===null||f.hasWarranty===undefined?'active':''}">
           <input type="radio" name="fl-warranty" value="" ${f.hasWarranty==null?'checked':''}
-            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+            onchange="toggleChipGroup(this)">
           <span>Any</span></label>
         <label class="chip-check ${f.hasWarranty===true?'active':''}">
           <input type="radio" name="fl-warranty" value="true" ${f.hasWarranty===true?'checked':''}
-            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+            onchange="toggleChipGroup(this)">
           <span>Has warranty</span></label>
         <label class="chip-check ${f.hasWarranty===false?'active':''}">
           <input type="radio" name="fl-warranty" value="false" ${f.hasWarranty===false?'checked':''}
-            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+            onchange="toggleChipGroup(this)">
           <span>No warranty</span></label>
       </div>
     </div>

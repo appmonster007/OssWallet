@@ -47,8 +47,8 @@ window.openCardFilterSheet = function (cardId, payloadType, cardType, apiBase = 
     const curP = fs.perspective || config.perspective || 'ACCOUNTING';
     body += `<div class="form-field"><label>Accounting Perspective</label>
       <div class="chip-group">
-        <label class="chip-check ${curP==='ACCOUNTING'?'active':''}"><input type="radio" name="cf-perspective" value="ACCOUNTING" ${curP==='ACCOUNTING'?'checked':''} onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Accounting</span></label>
-        <label class="chip-check ${curP==='CASH_FLOW'?'active':''}"><input type="radio" name="cf-perspective" value="CASH_FLOW" ${curP==='CASH_FLOW'?'checked':''} onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Cash Flow</span></label>
+        <label class="chip-check ${curP==='ACCOUNTING'?'active':''}"><input type="radio" name="cf-perspective" value="ACCOUNTING" ${curP==='ACCOUNTING'?'checked':''} onchange="toggleChipGroup(this)"><span>Accounting</span></label>
+        <label class="chip-check ${curP==='CASH_FLOW'?'active':''}"><input type="radio" name="cf-perspective" value="CASH_FLOW" ${curP==='CASH_FLOW'?'checked':''} onchange="toggleChipGroup(this)"><span>Cash Flow</span></label>
       </div></div>`;
   }
 
@@ -66,8 +66,8 @@ window.openCardFilterSheet = function (cardId, payloadType, cardType, apiBase = 
     const cur = fs.txType || 'EXPENSE';
     body += `<div class="form-field"><label>Transaction Type</label>
       <div class="chip-group">
-        <label class="chip-check ${cur==='EXPENSE'?'active':''}"><input type="radio" name="cf-txtype" value="EXPENSE" ${cur==='EXPENSE'?'checked':''} onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Expense</span></label>
-        <label class="chip-check ${cur==='INCOME'?'active':''}"><input type="radio" name="cf-txtype" value="INCOME"  ${cur==='INCOME'?'checked':''}  onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Income</span></label>
+        <label class="chip-check ${cur==='EXPENSE'?'active':''}"><input type="radio" name="cf-txtype" value="EXPENSE" ${cur==='EXPENSE'?'checked':''} onchange="toggleChipGroup(this)"><span>Expense</span></label>
+        <label class="chip-check ${cur==='INCOME'?'active':''}"><input type="radio" name="cf-txtype" value="INCOME"  ${cur==='INCOME'?'checked':''}  onchange="toggleChipGroup(this)"><span>Income</span></label>
       </div></div>`;
   }
 

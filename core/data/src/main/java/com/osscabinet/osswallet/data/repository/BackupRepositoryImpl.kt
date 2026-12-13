@@ -26,6 +26,7 @@ import com.osscabinet.ossWallet.data.local.dao.TransactionLinkDao
 import com.osscabinet.ossWallet.data.local.entity.AccountEntity
 import com.osscabinet.ossWallet.data.local.entity.BudgetEntity
 import com.osscabinet.ossWallet.data.local.entity.CategoryEntity
+import com.osscabinet.ossWallet.data.local.entity.CreditCardDetailsEntity
 import com.osscabinet.ossWallet.data.local.entity.CurrencyRateEntity
 import com.osscabinet.ossWallet.data.local.entity.FilterEntity
 import com.osscabinet.ossWallet.data.local.entity.LoanEntity
@@ -65,6 +66,7 @@ import jakarta.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileInputStream
@@ -255,6 +257,31 @@ class BackupRepositoryImpl @Inject constructor(
                 )
             })
 
+        val accountIds = accounts.map { it.id }.toSet()
+        val creditCardDetails = accountDao.getAllCreditCardDetailsSync()
+            .filter { it.accountId in accountIds }
+        writeCsvToZip(
+            zos,
+            "credit_card_details.csv",
+            arrayOf(
+                "accountId",
+                "creditLimit",
+                "statementClosingDay",
+                "paymentDueDay",
+                "interestRateApr",
+                "minimumPaymentAmount"
+            ),
+            creditCardDetails.map {
+                arrayOf(
+                    it.accountId,
+                    it.creditLimit,
+                    it.statementClosingDay,
+                    it.paymentDueDay,
+                    it.interestRateApr,
+                    it.minimumPaymentAmount
+                )
+            })
+
         writeCsvToZip(
             zos,
             "categories.csv",
@@ -395,7 +422,8 @@ class BackupRepositoryImpl @Inject constructor(
                 "tags",
                 "isStarred",
                 "displayOrder",
-                "profileId"
+                "profileId",
+                "isRateFixed"
             ),
             templates.map {
                 arrayOf(
@@ -421,7 +449,8 @@ class BackupRepositoryImpl @Inject constructor(
                     it.tags.joinToString("|"),
                     it.isStarred,
                     it.displayOrder,
-                    it.profileId
+                    it.profileId,
+                    it.isRateFixed
                 )
             })
 
@@ -646,8 +675,142 @@ class BackupRepositoryImpl @Inject constructor(
                 )
             })
 
+        writeAppSettingsToZip(zos)
+
         withContext(Dispatchers.IO) {
             zos.close()
+        }
+    }
+
+    @Serializable
+    private data class AppSettingsBackup(
+        val theme: String = "System",
+        val currency: String = "USD",
+        val decimalPrecision: Int = 2,
+        val userName: String = "",
+        val useSystemFont: Boolean = false,
+        val selectedFont: String = "MANROPE",
+        val uiIdentity: String = "",
+        val dynamicAccent: Boolean = false,
+        val numberingSystem: String = "WESTERN",
+        val shortlistedCurrencies: Set<String> = emptySet(),
+        val use24HourFormat: Boolean = false,
+        val mapsAccessEnabled: Boolean = false,
+        val recentActivitiesBreakdown: Boolean = false,
+        val currencyProvider: String = "exchangerate-api",
+        val autoSaveExchangeRates: Boolean = true,
+        val autoUpdateRates: Boolean = false,
+        val cardAnimationEnabled: Boolean = false,
+        val cardOpenAnimation: String = "",
+        val expandableFabEnabled: Boolean = true,
+        val glassmorphismEnabled: Boolean = false,
+        val contourBgVersion: Int = 4,
+        val contourLinesEnabled: Boolean = true,
+        val randomizeContourEachLoad: Boolean = true,
+        val uiDensity: String = "",
+        val cardListEdgeSpacing: Int = 14,
+        val cardListGap: Int = 12,
+        val recordsSettingsJson: String = "",
+        val glassSettingsJson: String = "",
+        val dashboardCardsConfigJson: String = "",
+        val accountDetailCardsConfigJson: String = "",
+        val accountsViewCardsConfigJson: String = "",
+        val analyticsCardsConfigJson: String = "",
+        val analyticsCommonFilterEnabled: Boolean = true,
+    )
+
+    private suspend fun writeAppSettingsToZip(zos: ZipOutputStream) {
+        val settings = AppSettingsBackup(
+            theme = settingsDataStore.theme.first(),
+            currency = settingsDataStore.currency.first(),
+            decimalPrecision = settingsDataStore.decimalPrecision.first(),
+            userName = settingsDataStore.userName.first(),
+            useSystemFont = settingsDataStore.useSystemFont.first(),
+            selectedFont = settingsDataStore.selectedFont.first(),
+            uiIdentity = settingsDataStore.uiIdentity.first(),
+            dynamicAccent = settingsDataStore.dynamicAccent.first(),
+            numberingSystem = settingsDataStore.numberingSystem.first(),
+            shortlistedCurrencies = settingsDataStore.shortlistedCurrencies.first() ?: emptySet(),
+            use24HourFormat = settingsDataStore.use24HourFormat.first(),
+            mapsAccessEnabled = settingsDataStore.mapsAccessEnabled.first(),
+            recentActivitiesBreakdown = settingsDataStore.recentActivitiesBreakdown.first(),
+            currencyProvider = settingsDataStore.currencyProvider.first(),
+            autoSaveExchangeRates = settingsDataStore.autoSaveExchangeRates.first(),
+            autoUpdateRates = settingsDataStore.autoUpdateRates.first(),
+            cardAnimationEnabled = settingsDataStore.cardAnimationEnabled.first(),
+            cardOpenAnimation = settingsDataStore.cardOpenAnimation.first(),
+            expandableFabEnabled = settingsDataStore.expandableFabEnabled.first(),
+            glassmorphismEnabled = settingsDataStore.glassmorphismEnabled.first(),
+            contourBgVersion = settingsDataStore.contourBgVersion.first(),
+            contourLinesEnabled = settingsDataStore.contourLinesEnabled.first(),
+            randomizeContourEachLoad = settingsDataStore.randomizeContourEachLoad.first(),
+            uiDensity = settingsDataStore.uiDensity.first(),
+            cardListEdgeSpacing = settingsDataStore.cardListEdgeSpacing.first(),
+            cardListGap = settingsDataStore.cardListGap.first(),
+            recordsSettingsJson = json.encodeToString(settingsDataStore.recordsSettings.first()),
+            glassSettingsJson = json.encodeToString(settingsDataStore.glassSettings.first()),
+            dashboardCardsConfigJson = settingsDataStore.dashboardCardsConfig.first(),
+            accountDetailCardsConfigJson = settingsDataStore.accountDetailCardsConfig.first(),
+            accountsViewCardsConfigJson = settingsDataStore.accountsViewCardsConfig.first(),
+            analyticsCardsConfigJson = settingsDataStore.analyticsCardsConfig.first(),
+            analyticsCommonFilterEnabled = settingsDataStore.analyticsCommonFilterEnabled.first(),
+        )
+        zos.putNextEntry(java.util.zip.ZipEntry("settings.json"))
+        zos.write(json.encodeToString(settings).toByteArray(Charsets.UTF_8))
+        zos.closeEntry()
+    }
+
+    private suspend fun restoreAppSettings(file: File) {
+        if (!file.exists()) return
+        val settings = try {
+            json.decodeFromString<AppSettingsBackup>(file.readText(Charsets.UTF_8))
+        } catch (e: Exception) {
+            return
+        }
+        settingsDataStore.saveTheme(settings.theme)
+        settingsDataStore.saveCurrency(settings.currency)
+        settingsDataStore.saveDecimalPrecision(settings.decimalPrecision)
+        settingsDataStore.saveUserName(settings.userName)
+        settingsDataStore.saveUseSystemFont(settings.useSystemFont)
+        settingsDataStore.saveSelectedFont(settings.selectedFont)
+        settingsDataStore.saveUiIdentity(settings.uiIdentity)
+        settingsDataStore.saveDynamicAccent(settings.dynamicAccent)
+        settingsDataStore.saveNumberingSystem(settings.numberingSystem)
+        settingsDataStore.saveShortlistedCurrencies(settings.shortlistedCurrencies)
+        settingsDataStore.saveUse24HourFormat(settings.use24HourFormat)
+        settingsDataStore.saveMapsAccessEnabled(settings.mapsAccessEnabled)
+        settingsDataStore.saveRecentActivitiesBreakdown(settings.recentActivitiesBreakdown)
+        settingsDataStore.saveCurrencyProvider(settings.currencyProvider)
+        settingsDataStore.saveAutoSaveExchangeRates(settings.autoSaveExchangeRates)
+        settingsDataStore.saveAutoUpdateRates(settings.autoUpdateRates)
+        settingsDataStore.saveCardAnimationEnabled(settings.cardAnimationEnabled)
+        settingsDataStore.saveCardOpenAnimation(settings.cardOpenAnimation)
+        settingsDataStore.saveExpandableFabEnabled(settings.expandableFabEnabled)
+        settingsDataStore.saveGlassmorphismEnabled(settings.glassmorphismEnabled)
+        settingsDataStore.saveContourBgVersion(settings.contourBgVersion)
+        settingsDataStore.saveContourLinesEnabled(settings.contourLinesEnabled)
+        settingsDataStore.saveRandomizeContourEachLoad(settings.randomizeContourEachLoad)
+        settingsDataStore.saveUiDensity(settings.uiDensity)
+        settingsDataStore.saveCardListEdgeSpacing(settings.cardListEdgeSpacing)
+        settingsDataStore.saveCardListGap(settings.cardListGap)
+        settingsDataStore.saveAnalyticsCommonFilterEnabled(settings.analyticsCommonFilterEnabled)
+        if (settings.recordsSettingsJson.isNotBlank()) {
+            settingsDataStore.updateRecordsSettings { json.decodeFromString(settings.recordsSettingsJson) }
+        }
+        if (settings.glassSettingsJson.isNotBlank()) {
+            settingsDataStore.updateGlassSettings { json.decodeFromString(settings.glassSettingsJson) }
+        }
+        if (settings.dashboardCardsConfigJson.isNotBlank()) {
+            settingsDataStore.saveDashboardCardsConfig(settings.dashboardCardsConfigJson)
+        }
+        if (settings.accountDetailCardsConfigJson.isNotBlank()) {
+            settingsDataStore.saveAccountDetailCardsConfig(settings.accountDetailCardsConfigJson)
+        }
+        if (settings.accountsViewCardsConfigJson.isNotBlank()) {
+            settingsDataStore.saveAccountsViewCardsConfig(settings.accountsViewCardsConfigJson)
+        }
+        if (settings.analyticsCardsConfigJson.isNotBlank()) {
+            settingsDataStore.saveAnalyticsCardsConfig(settings.analyticsCardsConfigJson)
         }
     }
 
@@ -861,6 +1024,7 @@ class BackupRepositoryImpl @Inject constructor(
 
                 restoreProfiles(File(tempDir, "profiles.csv"))
                 restoreAccounts(File(tempDir, "accounts.csv"))
+                restoreCreditCardDetails(File(tempDir, "credit_card_details.csv"))
                 restoreCategories(File(tempDir, "categories.csv"))
                 restoreTags(File(tempDir, "tags.csv"))
                 restoreFilters(File(tempDir, "filters.csv"))
@@ -876,6 +1040,7 @@ class BackupRepositoryImpl @Inject constructor(
                 restorePlannedPaymentOccurrences(File(tempDir, "planned_payment_occurrences.csv"))
                 restoreCurrencyRates(File(tempDir, "currency_rates.csv"))
             }
+            restoreAppSettings(File(tempDir, "settings.json"))
             oldReceiptFiles.forEach(attachmentStore::delete)
         } catch (e: Exception) {
             newReceiptFiles.forEach(attachmentStore::delete)
@@ -932,6 +1097,19 @@ class BackupRepositoryImpl @Inject constructor(
                 p["profileId"]?.toIntOrNull() ?: 1,
                 p["isArchived"]?.toBoolean() ?: false,
                 p["displayOrder"]?.toIntOrNull() ?: 0
+            )
+        )
+    }
+
+    private suspend fun restoreCreditCardDetails(file: File) = parseCsv(file) { p ->
+        accountDao.upsertCreditCardDetails(
+            CreditCardDetailsEntity(
+                p["accountId"] ?: "",
+                p["creditLimit"]?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+                p["statementClosingDay"]?.toIntOrNull(),
+                p["paymentDueDay"]?.toIntOrNull(),
+                p["interestRateApr"]?.toFloatOrNull(),
+                p["minimumPaymentAmount"]?.toBigDecimalOrNull()
             )
         )
     }
@@ -1028,7 +1206,8 @@ class BackupRepositoryImpl @Inject constructor(
                 tags = parseTagNames(p["tags"]),
                 isStarred = p["isStarred"]?.toBoolean() ?: false,
                 displayOrder = p["displayOrder"]?.toIntOrNull() ?: 0,
-                profileId = p["profileId"]?.toIntOrNull() ?: 1
+                profileId = p["profileId"]?.toIntOrNull() ?: 1,
+                isRateFixed = p["isRateFixed"]?.toBoolean() ?: false
             )
         )
     }
@@ -1392,6 +1571,7 @@ class BackupRepositoryImpl @Inject constructor(
     private fun detectRestorableEntityFromStream(input: InputStream, fileName: String?): RestorableEntity? {
         val lowerName = fileName?.lowercase().orEmpty()
         if (lowerName.contains("categories")) return RestorableEntity.CATEGORIES
+        if (lowerName.contains("credit_card_details")) return RestorableEntity.ACCOUNTS
         if (lowerName.contains("accounts")) return RestorableEntity.ACCOUNTS
         if (lowerName.contains("transactions")) return RestorableEntity.TRANSACTIONS
         if (lowerName.contains("planned_payments")) return RestorableEntity.PLANNED_PAYMENTS
@@ -1489,7 +1669,7 @@ class BackupRepositoryImpl @Inject constructor(
                 val should = safe.any { e ->
                     when (e) {
                         RestorableEntity.PROFILES -> entry.name == "profiles.csv"
-                        RestorableEntity.ACCOUNTS -> entry.name == "accounts.csv"
+                        RestorableEntity.ACCOUNTS -> entry.name == "accounts.csv" || entry.name == "credit_card_details.csv"
                         RestorableEntity.CATEGORIES -> entry.name == "categories.csv"
                         RestorableEntity.TRANSACTIONS -> entry.name == "transactions.csv" || entry.name == "transaction_links.csv" ||
                             entry.name == "attachments.csv" || entry.name.startsWith("attachments/")
@@ -1531,6 +1711,10 @@ class BackupRepositoryImpl @Inject constructor(
                     tempDir,
                     "accounts.csv"
                 ).let { if (it.exists()) restoreAccounts(it) }
+                if (RestorableEntity.ACCOUNTS in safe) File(
+                    tempDir,
+                    "credit_card_details.csv"
+                ).let { if (it.exists()) restoreCreditCardDetails(it) }
                 if (RestorableEntity.CATEGORIES in safe) File(
                     tempDir,
                     "categories.csv"

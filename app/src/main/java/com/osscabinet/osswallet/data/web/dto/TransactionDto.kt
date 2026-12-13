@@ -29,5 +29,9 @@ data class TransactionDto(
     val isPlanned: Boolean = false,
     val isOverdue: Boolean = false,
     val occurrenceId: String? = null,
-    val paymentId: Long? = null
+    val paymentId: Long? = null,
+    // Server's own day-bucket key (same zone TimelineService.getGroupedData uses for grouping),
+    // so the web client can match group totals exactly instead of re-deriving a key in the
+    // browser's local timezone, which can differ from the server's host-device timezone.
+    val groupDateKey: String? = null
 )

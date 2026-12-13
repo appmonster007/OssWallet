@@ -40,6 +40,18 @@ data class CardFilterUpdateDto(
     val excludeFuture: Boolean = true
 )
 
+// Display-only settings a few card types support on mobile (CurrencyBalances/Budgets/Loans'
+// sortBy, RecentActivities' groupBy) via their own updateCardXxxConfig(cardId, config) callback -
+// a channel mobile keeps entirely separate from filter updates. Kept out of CardFilterUpdateDto
+// (which mirrors TransactionFilter 1:1) and sent to its own PUT /cards/{id}/settings endpoint,
+// rather than bolted onto the one filter DTO shared by all 15 card types. Raw enum name as sent
+// by the web UI's own select options.
+@Serializable
+data class CardSettingsUpdateDto(
+    val sortBy: String? = null,
+    val groupBy: String? = null
+)
+
 @Serializable
 data class FilterSummaryDto(
     val timelineType: String,
@@ -110,7 +122,8 @@ sealed class CardPayloadDto {
         val baseCurrency: String,
         val layout: String = "grid",
         val gridColumns: Int = 2,
-        val showBaseConversion: Boolean = true
+        val showBaseConversion: Boolean = true,
+        val sortBy: String = "BIGGEST"
     ) : CardPayloadDto()
 
     @Serializable
@@ -144,7 +157,8 @@ sealed class CardPayloadDto {
     data class Budgets(
         val items: List<BudgetDto>,
         val showArchived: Boolean = false,
-        val maxItems: Int = 5
+        val maxItems: Int = 5,
+        val sortBy: String = "SAVED"
     ) : CardPayloadDto()
 
     @Serializable
@@ -159,7 +173,8 @@ sealed class CardPayloadDto {
     data class Loans(
         val items: List<LoanDto>,
         val showType: String = "ALL",
-        val maxItems: Int = 5
+        val maxItems: Int = 5,
+        val sortBy: String = "SAVED"
     ) : CardPayloadDto()
 
     @Serializable

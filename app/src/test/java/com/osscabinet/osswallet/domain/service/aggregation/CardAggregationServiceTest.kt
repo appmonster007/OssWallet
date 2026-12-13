@@ -608,7 +608,7 @@ class CardAggregationServiceTest {
             Result.success(mapOf("acc1" to mapOf("USD" to fs(total = "1000.00"))))
         every {
             TimelineService.getGroupedData(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns emptyList()
 
@@ -654,7 +654,7 @@ class CardAggregationServiceTest {
             Result.success(mapOf("acc1" to mapOf("USD" to fs(income = "1000.00"))))
         every {
             TimelineService.getGroupedData(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns emptyList()
 
@@ -666,7 +666,7 @@ class CardAggregationServiceTest {
                     val last = list.maxByOrNull { it.transaction.id }!!
                     assertEquals(0, BigDecimal("1125").compareTo(last.balanceAfter))
                 },
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
             )
         }
     }

@@ -399,7 +399,11 @@ class DashboardViewModel @Inject constructor(
                             allTags = emptyList(),
                             baseCurrency = snapshot.currency.baseCode,
                             exchangeRates = snapshot.currency.rates,
-                            linkedTransactionIds = snapshot.links
+                            linkedTransactionIds = snapshot.links,
+                            // transactionsWithBalance carries the same (default/no) filter as the
+                            // take(20) render cap, just uncapped - a day's total must still count
+                            // rows pushed off the rendered slice by newer activity.
+                            totalsBasis = transactionsWithBalance,
                         )
                         StructuralState(
                             snapshot,

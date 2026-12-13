@@ -19,7 +19,6 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
-import java.util.*
 
 fun Route.budgetRoutes(
     authSessionManager: AuthSessionManager,
@@ -54,11 +53,6 @@ fun Route.budgetRoutes(
                     }.getOrDefault(emptyMap())
                 )
 
-                val cal = Calendar.getInstance()
-                val periodLabel = "${cal.get(Calendar.YEAR)}-${
-                    (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
-                }"
-
                 val dtos = budgets.map { budget ->
                     val spent = BudgetService.calculateSpent(
                         budget,
@@ -91,7 +85,7 @@ fun Route.budgetRoutes(
                         remaining = progress.remaining.toDouble(),
                         percentage = progress.percentage.toDouble(),
                         alertLevel = progress.alertLevel.name,
-                        period = periodLabel,
+                        period = budget.timelineRange.toDisplayString(),
                         isArchived = budget.isArchived,
                         alertThreshold = budget.alertThreshold.toDouble(),
                         timelineType = tlType,
@@ -188,10 +182,6 @@ fun Route.budgetRoutes(
                             .mapValues { BigDecimal.valueOf(it.value) }
                     }.getOrDefault(emptyMap())
                 )
-                val cal = Calendar.getInstance()
-                val periodLabel = "${cal.get(Calendar.YEAR)}-${
-                    (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
-                }"
                 val spent = BudgetService.calculateSpent(
                     budget,
                     allTransactions,
@@ -225,7 +215,7 @@ fun Route.budgetRoutes(
                             remaining = progress.remaining.toDouble(),
                             percentage = progress.percentage.toDouble(),
                             alertLevel = progress.alertLevel.name,
-                            period = periodLabel,
+                            period = budget.timelineRange.toDisplayString(),
                             isArchived = budget.isArchived,
                             alertThreshold = budget.alertThreshold.toDouble(),
                             timelineType = tlType,

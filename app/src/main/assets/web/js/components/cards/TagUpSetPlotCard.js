@@ -1,4 +1,4 @@
-function renderTagUpSetPlotCard(d, baseCur) {
+function renderTagUpSetPlotCard(d, baseCur, apiBase = '/api/dashboard') {
   const sets=d.sets||[], inters=d.intersections||[];
   const cur = baseCur || cachedSettings.baseCurrency || '';
   const metric = d.selectedMetric || 'EXPENSE';
@@ -10,7 +10,7 @@ function renderTagUpSetPlotCard(d, baseCur) {
   const maxAmt = Math.max(...sets.map(s=>Math.abs(getVal(s))), 1);
 
   let body = `<div class="atelier-tabs" style="margin-bottom:16px">
-    ${['INCOME', 'EXPENSE', 'NET'].map(m => `<div class="atelier-tab${metric === m ? ' active' : ''}" onclick="updateCardSetting('${esc(cardId)}', {selectedMetric:'${m}'}, 'TagUpSetPlot')">${m}</div>`).join('')}
+    ${['INCOME', 'EXPENSE', 'NET'].map(m => `<div class="atelier-tab${metric === m ? ' active' : ''}" onclick="updateCardSetting('${esc(cardId)}', {selectedMetric:'${m}'}, 'TagUpSetPlot', '${esc(apiBase)}')">${m}</div>`).join('')}
   </div>`;
 
   body += '<div style="margin-bottom:16px">';

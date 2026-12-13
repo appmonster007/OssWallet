@@ -17,16 +17,20 @@ async function renderRecords() {
   const minAmount      = params.get('minAmount') || '';
   const maxAmount      = params.get('maxAmount') || '';
   const payee          = params.get('payee')     || '';
+  const hasWarranty    = params.get('hasWarranty') || '';
+  // Only None/Date grouping — matches mobile Records' own Day/Week toggle. Category/Type/Account
+  // grouping and any sort-by belong to Analytics, not Records; don't reintroduce them here.
   const groupBy        = params.get('groupBy') || 'date';
-  const sortBy         = params.get('sortBy')  || 'date_desc';
   const pageLimit      = parseInt(localStorage.getItem('oss-page-size') || '25', 10);
 
   showSpinner();
   try {
-    const includePlanned = params.get('includePlanned') !== '0';
+    // No explicit param: fall back to the same persisted setting mobile's Records screen
+    // defaults from (cachedSettings.showPlannedPayments, from DisplaySettings - default false).
+    const includePlanned = params.has('includePlanned') ? params.get('includePlanned') !== '0' : cachedSettings.showPlannedPayments;
     const excludeFuture  = params.get('excludeFuture') === '1';
 
-    let url = `/api/transactions?page=${page}&limit=${pageLimit}`;
+    let url = `/api/transactions?page=${page}&limit=${pageLimit}&groupBy=${encodeURIComponent(groupBy)}`;
     if (accountId)      url += `&accountId=${encodeURIComponent(accountId)}`;
     if (types)          url += `&types=${encodeURIComponent(types)}`;
     if (dateFrom)       url += `&dateFrom=${encodeURIComponent(dateFrom)}`;
@@ -38,6 +42,7 @@ async function renderRecords() {
     if (minAmount)      url += `&minAmount=${encodeURIComponent(minAmount)}`;
     if (maxAmount)      url += `&maxAmount=${encodeURIComponent(maxAmount)}`;
     if (payee)          url += `&payee=${encodeURIComponent(payee)}`;
+    if (hasWarranty)    url += `&hasWarranty=${encodeURIComponent(hasWarranty)}`;
     url += `&includePlanned=${includePlanned}&excludeFuture=${excludeFuture}`;
 
     const json = await apiFetch(url);
@@ -70,8 +75,8 @@ async function renderRecords() {
       if (payee)          p.set('payee',          payee);
       if (minAmount)      p.set('minAmount',      minAmount);
       if (maxAmount)      p.set('maxAmount',      maxAmount);
+      if (hasWarranty)    p.set('hasWarranty',    hasWarranty);
       if (groupBy && groupBy !== 'date')      p.set('groupBy', groupBy);
-      if (sortBy  && sortBy  !== 'date_desc') p.set('sortBy',  sortBy);
       if (!includePlanned) p.set('includePlanned', '0');
       if (excludeFuture)   p.set('excludeFuture',  '1');
       if (from) p.set('dateFrom', from);
@@ -112,12 +117,13 @@ async function renderRecords() {
     if (payee)      chips.push(_chip('payee',      `Payee: ${payee}`));
     if (minAmount)  chips.push(_chip('minAmount',  `≥ ${minAmount}`));
     if (maxAmount)  chips.push(_chip('maxAmount',  `≤ ${maxAmount}`));
+    if (hasWarranty) chips.push(_chip('hasWarranty', hasWarranty === 'true' ? 'Has warranty' : 'No warranty'));
     if (dateFrom || dateTo) chips.push(_chip(['dateFrom','dateTo'], dateFrom && dateTo ? `${dateFrom} → ${dateTo}` : (dateFrom || dateTo)));
     const chipsHtml = chips.length
       ? `<div class="tx-active-chips">${chips.join('')}<button class="tx-chip-clear-all" onclick="clearRecordFilters()">Clear all</button></div>`
       : '';
 
-    const activeFilterCount = [types, dateFrom, dateTo, categoryIds, minAmount, maxAmount, statuses, paymentMethods, tagNames, payee].filter(Boolean).length;
+    const activeFilterCount = [types, dateFrom, dateTo, categoryIds, minAmount, maxAmount, statuses, paymentMethods, tagNames, payee, hasWarranty].filter(Boolean).length;
 
     let html = `<div class="page-header">
       <h2 class="section-title">${title}</h2>
@@ -139,19 +145,15 @@ async function renderRecords() {
     if (data.items.length === 0) {
       html += emptyState('', 'No records found.', 'Clear Filters', 'clearRecordFilters()');
     } else {
-      let items = [...data.items];
-      if (sortBy === 'date_asc')         items.sort((a,b) => a.date - b.date);
-      else if (sortBy === 'amount_desc') items.sort((a,b) => Math.abs(b.amount||0) - Math.abs(a.amount||0));
-      else if (sortBy === 'amount_asc')  items.sort((a,b) => Math.abs(a.amount||0) - Math.abs(b.amount||0));
-      else if (sortBy === 'title_asc')   items.sort((a,b) => (a.title||'').localeCompare(b.title||''));
+      const items = data.items;
 
       html += `<div class="tx-timeline">`;
       if (groupBy === 'none') {
-        html += buildTxTimeline(items, false);
+        html += buildTxTimeline(items, false, null, data.groupTotals);
       } else {
         const groups = groupTransactions(items, groupBy);
         groups.forEach(([label, groupItems]) => {
-          html += buildTxTimeline(groupItems, true, label);
+          html += buildTxTimeline(groupItems, true, label, data.groupTotals, groupBy);
         });
       }
       html += `</div>`;
@@ -175,16 +177,39 @@ async function renderRecords() {
   } catch (e) { if (e.message !== 'Session expired') showError('Error loading records.'); }
 }
 
-function buildTxTimeline(items, showGroupHeader, groupLabel) {
+// This is what lets a group's displayed total come from the server's full-filtered-set
+// aggregate instead of just this page's slice, so a group spanning multiple pages doesn't
+// silently under-count. Only 'date' is a real Records grouping (mirrors the mobile Day/Week
+// toggle); anything else is the ungrouped view.
+function groupKeyOf(tx, groupBy) {
+  if (groupBy !== 'date') return 'all';
+  // Prefer the server's own day-bucket key (same host-device timezone TimelineService uses for
+  // grouping) over deriving one from the browser's local timezone — the web UI can be opened
+  // from a device in a different timezone than the phone running the server, and a locally
+  // re-derived key would then miss the server's groupTotals map on boundary-day transactions.
+  if (tx.groupDateKey) return tx.groupDateKey;
+  const d = new Date(tx.date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupBy) {
   if (!items.length) return '';
 
-  let net = 0;
-  items.forEach(tx => {
-    if (tx.isPlanned) return;
-    const amt = Math.abs(tx.amount || 0);
-    if (tx.type === 'INCOME') net += amt;
-    else if (tx.type === 'EXPENSE') net -= amt;
-  });
+  // Prefer the server-computed total for this group (spans every page, not just this one);
+  // fall back to summing just the items on hand when it's unavailable (e.g. ungrouped view).
+  const serverTotal = groupTotals ? groupTotals[groupKeyOf(items[0], groupBy)] : undefined;
+  let net;
+  if (serverTotal !== undefined) {
+    net = serverTotal;
+  } else {
+    net = 0;
+    items.forEach(tx => {
+      if (tx.isPlanned) return;
+      const amt = Math.abs(tx.amount || 0);
+      if (tx.type === 'INCOME') net += amt;
+      else if (tx.type === 'EXPENSE') net -= amt;
+    });
+  }
   const netCls  = net > 0 ? 'income' : net < 0 ? 'expense' : 'neutral';
   const netSign = net > 0 ? '+' : '';
   const netFmt  = items[0] ? fmt(net, items[0].currency || '') : '';
@@ -349,21 +374,14 @@ function refreshCurrentView() {
   else if (hash.startsWith('#/planned-payments')) renderPlannedPayments();
 }
 
+// Only 'date' grouping is supported — mirrors mobile Records' Day/Week toggle, not an
+// Analytics-style breakdown by type/category/account.
 function groupTransactions(items, groupBy) {
   const map = new Map();
   items.forEach(tx => {
-    let key;
-    if (groupBy === 'date') {
-      key = new Date(tx.date).toLocaleDateString(undefined, { weekday:'short', year:'numeric', month:'short', day:'numeric' });
-    } else if (groupBy === 'type') {
-      key = prettyEnum(tx.type || 'Unknown');
-    } else if (groupBy === 'category') {
-      key = tx.categoryName || 'Uncategorised';
-    } else if (groupBy === 'account') {
-      key = tx.accountName || 'Unknown Account';
-    } else {
-      key = 'All';
-    }
+    const key = groupBy === 'date'
+      ? new Date(tx.date).toLocaleDateString(undefined, { weekday:'short', year:'numeric', month:'short', day:'numeric' })
+      : 'All';
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(tx);
   });
@@ -384,8 +402,10 @@ window.openRecordFilterSheet = function() {
   const dateFrom       = params.get('dateFrom')  || '';
   const dateTo         = params.get('dateTo')    || '';
   const groupBy        = params.get('groupBy') || 'date';
-  const sortBy         = params.get('sortBy')  || 'date_desc';
-  const includePlanned = params.get('includePlanned') !== '0';
+  const hasWarranty    = params.get('hasWarranty') || '';
+  // No explicit param: fall back to the same persisted setting mobile's Records screen
+  // defaults from (cachedSettings.showPlannedPayments, from DisplaySettings - default false).
+  const includePlanned = params.has('includePlanned') ? params.get('includePlanned') !== '0' : cachedSettings.showPlannedPayments;
   const excludeFuture  = params.get('excludeFuture') === '1';
 
   const mkChips = (name, opts) => opts.map(([val, label]) => `
@@ -441,13 +461,24 @@ window.openRecordFilterSheet = function() {
       <div class="form-field"><label>Max Amount</label><input type="number" id="f-max" value="${esc(maxAmount)}" placeholder="Any" min="0" step="0.01"></div>
     </div>
     <div class="form-field"><label>Payee</label><input type="text" id="f-payee" value="${esc(payee)}" placeholder="Search payee…"></div>
-    <div class="form-row">
-      <div class="form-field"><label>Group By</label>
-        ${buildSelect('f-group',[{value:'none',label:'None'},{value:'date',label:'Date'},{value:'type',label:'Type'},{value:'category',label:'Category'},{value:'account',label:'Account'}],groupBy,'None',false)}
+    <div class="form-field"><label>Warranty</label>
+      <div class="chip-group">
+        <label class="chip-check ${hasWarranty===''?'active':''}">
+          <input type="radio" name="f-warranty" value="" ${hasWarranty===''?'checked':''}
+            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+          <span>Any</span></label>
+        <label class="chip-check ${hasWarranty==='true'?'active':''}">
+          <input type="radio" name="f-warranty" value="true" ${hasWarranty==='true'?'checked':''}
+            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+          <span>Has warranty</span></label>
+        <label class="chip-check ${hasWarranty==='false'?'active':''}">
+          <input type="radio" name="f-warranty" value="false" ${hasWarranty==='false'?'checked':''}
+            onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')">
+          <span>No warranty</span></label>
       </div>
-      <div class="form-field"><label>Sort By</label>
-        ${buildSelect('f-sort',[{value:'date_desc',label:'Date ↓'},{value:'date_asc',label:'Date ↑'},{value:'amount_desc',label:'Amount ↓'},{value:'amount_asc',label:'Amount ↑'},{value:'title_asc',label:'Title A→Z'}],sortBy,'Date ↓',false)}
-      </div>
+    </div>
+    <div class="form-field"><label>Group By</label>
+      ${buildSelect('f-group',[{value:'none',label:'None'},{value:'date',label:'Date'}],groupBy,'None',false)}
     </div>
     <div style="display:flex;gap:20px;padding-top:4px">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem">
@@ -506,14 +537,18 @@ window.applyRecordFilters = function () {
   if (maxVal)  p.set('maxAmount',  maxVal);
   if (payeeV)  p.set('payee',      payeeV);
 
+  const warrantyVal = document.querySelector('input[name="f-warranty"]:checked')?.value;
+  const hasWarrantyV = warrantyVal !== undefined ? warrantyVal : (cur.get('hasWarranty') || '');
+  if (hasWarrantyV) p.set('hasWarranty', hasWarrantyV);
+
   const gBy = get('f-group') || cur.get('groupBy') || 'date';
-  const sBy = get('f-sort')  || cur.get('sortBy')  || 'date_desc';
-  if (gBy && gBy !== 'date')      p.set('groupBy', gBy);
-  if (sBy && sBy !== 'date_desc') p.set('sortBy',  sBy);
+  if (gBy && gBy !== 'date') p.set('groupBy', gBy);
 
   const planned = document.getElementById('f-planned');
   const exclF   = document.getElementById('f-excl-future');
-  if (planned && !planned.checked) p.set('includePlanned', '0');
+  if (planned && planned.checked !== cachedSettings.showPlannedPayments) {
+    p.set('includePlanned', planned.checked ? '1' : '0');
+  }
   if (exclF && exclF.checked)      p.set('excludeFuture',  '1');
   p.set('page', '0');
   location.hash = '#/records?' + p.toString();

@@ -3,6 +3,6 @@ const baseUrl = window.location.origin;
 let token            = sessionStorage.getItem('oss_token') || '';
 let cachedCategories = [];
 let cachedAccounts   = [];
-let cachedSettings   = { baseCurrency: 'USD', decimalPrecision: 2 };
+let cachedSettings   = { baseCurrency: 'USD', decimalPrecision: 2, showPlannedPayments: false };
 let cachedTags       = [];
 let cardOverrides    = {};

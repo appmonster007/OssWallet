@@ -23,13 +23,15 @@ fun Route.settingsRoutes(
                 val currency = settingsRepository.currency.first()
                 val precision = settingsRepository.decimalPrecision.first()
                 val profileId = settingsRepository.currentProfileId.first()
+                val showPlannedPayments = settingsRepository.recordsSettings.first().showPlannedPayments
                 call.respond(
                     ApiResponse(
                         success = true,
                         data = SettingsDto(
                             baseCurrency = currency,
                             decimalPrecision = precision,
-                            currentProfileId = profileId
+                            currentProfileId = profileId,
+                            showPlannedPayments = showPlannedPayments
                         )
                     )
                 )

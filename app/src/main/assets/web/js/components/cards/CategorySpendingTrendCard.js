@@ -1,4 +1,4 @@
-function renderCategorySpendingTrendCard(d) {
+function renderCategorySpendingTrendCard(d, apiBase = '/api/dashboard') {
   const buckets = d.buckets||[];
   if (!buckets.length) return '<p class="empty-state">No spending trend data.</p>';
 
@@ -45,7 +45,7 @@ function renderCategorySpendingTrendCard(d) {
       const active = selectedNatures.includes(n);
       const newNatures = active ? selectedNatures.filter(x => x !== n) : [...selectedNatures, n];
       return `<div class="badge" style="flex:1; text-align:center; padding: 6px; cursor: pointer; background: ${active ? natureMap[n] : 'var(--surface2)'}; color: ${active ? '#fff' : 'var(--text-muted)'}; opacity: ${active ? 1 : 0.5}"
-                   onclick="updateCardSetting('${esc(d.cardId)}', {selectedNatures:${JSON.stringify(newNatures).replace(/"/g, '&quot;')}}, 'CategorySpendingTrend')">
+                   onclick="updateCardSetting('${esc(d.cardId)}', {selectedNatures:${JSON.stringify(newNatures).replace(/"/g, '&quot;')}}, 'CategorySpendingTrend', '${esc(apiBase)}')">
         ${prettyEnum(n)}
       </div>`;
     }).join('')}

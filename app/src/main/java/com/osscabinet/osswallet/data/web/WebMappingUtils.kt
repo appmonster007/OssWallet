@@ -19,7 +19,6 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.*
 
 internal suspend fun RoutingContext.authenticate(manager: AuthSessionManager): Boolean {
     val authHeader = call.request.headers["Authorization"] ?: run {
@@ -65,7 +64,13 @@ internal fun Transaction.toDto(
     paymentMethod = paymentMethod.name,
     warrantyExpiration = warrantyExpiration,
     location = location,
-    linkedTransactionIds = emptyList() // Links are typically fetched separately or hydrated if needed
+    linkedTransactionIds = emptyList(), // Links are typically fetched separately or hydrated if needed
+    // Same zone TimelineService.getGroupedData's BY_DAY bucketing uses - lets the web client
+    // match server-computed group totals exactly instead of re-deriving a key in its own
+    // (possibly different) timezone.
+    groupDateKey = java.time.Instant.ofEpochMilli(timestamp)
+        .atZone(com.osscabinet.ossWallet.domain.service.timeline.TimelineService.systemZoneId)
+        .toLocalDate().toString()
 )
 
 internal fun PlannedPayment.toDto(
@@ -234,7 +239,8 @@ internal fun CardRenderData.toPayloadDto(
         baseCurrency = this.currency,
         layout = config.layout,
         gridColumns = config.gridColumns,
-        showBaseConversion = config.showBaseConversion
+        showBaseConversion = config.showBaseConversion,
+        sortBy = config.sortBy.name
     )
 
     is CardRenderData.Accounts -> CardPayloadDto.Accounts(
@@ -261,10 +267,6 @@ internal fun CardRenderData.toPayloadDto(
 
     is CardRenderData.Budgets -> CardPayloadDto.Budgets(
         items = items.map { progress ->
-            val cal = Calendar.getInstance()
-            val periodLabel = "${cal.get(Calendar.YEAR)}-${
-                (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
-            }"
             BudgetDto(
                 id = progress.budget.id, name = progress.budget.name,
                 currency = progress.budget.currency,
@@ -273,12 +275,15 @@ internal fun CardRenderData.toPayloadDto(
                 remaining = progress.remaining.toDouble(),
                 percentage = progress.percentage.toDouble(),
                 alertLevel = progress.alertLevel.name,
-                period = periodLabel,
+                // The budget's own period, not "today's calendar month" - a yearly/custom-range
+                // budget must not be mislabeled as a monthly one.
+                period = progress.budget.timelineRange.toDisplayString(),
                 isArchived = progress.budget.isArchived
             )
         },
         showArchived = config.showArchived,
-        maxItems = config.maxItems
+        maxItems = config.maxItems,
+        sortBy = config.sortBy.name
     )
 
     is CardRenderData.PlannedPayments -> CardPayloadDto.PlannedPayments(
@@ -305,7 +310,8 @@ internal fun CardRenderData.toPayloadDto(
             )
         },
         showType = config.showType,
-        maxItems = config.maxItems
+        maxItems = config.maxItems,
+        sortBy = config.sortBy.name
     )
 
     is CardRenderData.RecentActivities -> {
@@ -665,6 +671,36 @@ internal fun CardConfig.withFilter(newFilter: TransactionFilter): CardConfig = w
         filter = newFilter
     )
     is com.osscabinet.ossWallet.domain.model.settings.TagUpSetPlotCardConfig -> copy(filter = newFilter)
+}
+
+/**
+ * Applies the display-only settings [CardSettingsUpdateDto] carries for the few card types that
+ * already have them on mobile (sortBy on CurrencyBalances/Budgets/Loans, groupBy on
+ * RecentActivities) — the compute engines already read these fields (see
+ * CardAggregationService), this just lets the web UI set them. Unknown/unparseable enum names
+ * and every other card type pass through unchanged.
+ */
+private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? =
+    name?.let { n -> enumValues<T>().find { it.name.equals(n, ignoreCase = true) } }
+
+internal fun CardConfig.withExtraSettings(update: CardSettingsUpdateDto): CardConfig = when (this) {
+    is com.osscabinet.ossWallet.domain.model.settings.CurrencyBalancesCardConfig ->
+        enumOrNull<com.osscabinet.ossWallet.domain.model.settings.CurrencySortMode>(update.sortBy)
+            ?.let { copy(sortBy = it) } ?: this
+
+    is com.osscabinet.ossWallet.domain.model.settings.BudgetsCardConfig ->
+        enumOrNull<com.osscabinet.ossWallet.domain.model.settings.BudgetSortMode>(update.sortBy)
+            ?.let { copy(sortBy = it) } ?: this
+
+    is com.osscabinet.ossWallet.domain.model.settings.LoansCardConfig ->
+        enumOrNull<com.osscabinet.ossWallet.domain.model.settings.LoanSortMode>(update.sortBy)
+            ?.let { copy(sortBy = it) } ?: this
+
+    is com.osscabinet.ossWallet.domain.model.settings.RecentActivitiesCardConfig ->
+        enumOrNull<com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType>(update.groupBy)
+            ?.let { copy(groupBy = it) } ?: this
+
+    else -> this
 }
 
 internal fun CardFilterUpdateDto.toDomain(): TransactionFilter {

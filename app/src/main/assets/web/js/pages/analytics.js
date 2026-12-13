@@ -10,6 +10,10 @@ async function renderAnalytics() {
     if (!json.success) { showError('Failed to load analytics.'); return; }
 
     lastAnalyticsResponse = json.data;
+    // cards.js's openCardFilterSheet() falls back to window.lastAnalyticsResponse?.cards when
+    // a card isn't found in window.lastDashboardData — mirror onto window so that lookup works
+    // (a bare `let` at script top-level is NOT a window property).
+    window.lastAnalyticsResponse = json.data;
     const cards = json.data.cards || [];
 
     // Cache card filter overrides
@@ -88,7 +92,7 @@ function renderAnalyticsContent(data) {
       try {
         const d = card.data || {};
         const payloadType = d.type ? d.type.split('.').pop() : '';
-        html += dispatchCardRender(card, d, payloadType);
+        html += dispatchCardRender(card, d, payloadType, '/api/analytics');
       } catch (e) {
         console.error('Error rendering analytics card', card, e);
         html += `<div class="card"><div class="alert alert-error">Error rendering card "${esc(card.title)}": ${esc(e.message)}</div></div>`;
@@ -194,6 +198,10 @@ window.openManageAnalyticsCards = async function() {
   let body = `<div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Active in ${analyticsActiveTab}</div>`;
 
   if (activeTabCards.length) {
+    // Reorder only — unlike Dashboard, there is no POST/DELETE /api/analytics/cards, so Analytics
+    // cards can't be added or removed from here. Don't wire a "Remove" button to
+    // removeDashboardCard(); that hits the Dashboard's DELETE endpoint for a card that doesn't
+    // live there, and would also re-render the wrong screen on success.
     activeTabCards.forEach((c, idx) => {
       body += `<div class="manage-card-row">
         <div style="display:flex;gap:3px">
@@ -201,7 +209,6 @@ window.openManageAnalyticsCards = async function() {
           <button class="btn btn-ghost btn-sm" onclick="reorderAnalyticsCard('${analyticsActiveTab}',${idx},1)" ${idx===activeTabCards.length-1?'disabled':''}>↓</button>
         </div>
         <div class="manage-card-name">${esc(c.title||c.cardType)}</div>
-        <button class="btn btn-sm" style="background:var(--danger);color:#fff;flex-shrink:0" onclick="removeDashboardCard('${esc(c.cardId)}')">Remove</button>
       </div>`;
     });
   } else {

@@ -6,5 +6,6 @@ import kotlinx.serialization.Serializable
 data class SettingsDto(
     val currentProfileId: Int,
     val baseCurrency: String,
-    val decimalPrecision: Int
+    val decimalPrecision: Int,
+    val showPlannedPayments: Boolean
 )

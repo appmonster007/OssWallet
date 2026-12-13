@@ -16,12 +16,29 @@ const CARD_FILTER_CAPS = {
   TagUpSetPlot:          { timeline:true,  txTypeMode:'single', accounts:true,  categories:true,  currencies:true,  tags:true,  statuses:true,  methods:true,  amount:true,  search:true,  future:true,  refetch:true, perspective:true, excludeInternalTransfers:true },
 };
 
-window.openCardFilterSheet = function (cardId, payloadType, cardType) {
+// Display-only ordering settings these card types already support on mobile — the compute
+// engine (CardAggregationService) already reads config.sortBy/config.groupBy; this just lets
+// the web UI set it. Not part of TransactionFilter, so kept out of `fs`/cardOverrides below.
+const CARD_SORT_OPTIONS = {
+  CurrencyBalances: [{value:'BIGGEST',label:'Biggest'},{value:'SMALLEST',label:'Smallest'},{value:'NAME',label:'A to Z'}],
+  Budgets:          [{value:'SAVED',label:'As saved'},{value:'MOST_USED',label:'Most used'},{value:'AHEAD_OF_PACE',label:'Over pace'}],
+  Loans:            [{value:'SAVED',label:'As saved'},{value:'MOST_OWED',label:'Most owed'},{value:'DUE_SOONEST',label:'Due soonest'},{value:'NAME',label:'Name'}],
+};
+const CARD_GROUP_OPTIONS = {
+  RecentActivities: [{value:'BY_DAY',label:'By Day'},{value:'BY_WEEK',label:'By Week'}],
+};
+
+window.openCardFilterSheet = function (cardId, payloadType, cardType, apiBase = '/api/dashboard') {
   const caps = CARD_FILTER_CAPS[payloadType] || {};
   const fs   = cardOverrides[cardId] || {};
 
-  // Fetch full card config to get non-filter settings if possible
-  const card = (window.lastDashboardData || window.lastAnalyticsResponse?.cards || []).find(c => c.cardId === cardId);
+  // Fetch full card config to get non-filter settings if possible. A card only ever exists in
+  // ONE of these two lists — check the one matching apiBase first so a stale/wrong-screen lookup
+  // can't silently find a different card that happens to share an id.
+  const dataSrc = apiBase === '/api/dashboard'
+    ? (window.lastDashboardData || [])
+    : (window.lastAnalyticsResponse?.cards || []);
+  const card = dataSrc.find(c => c.cardId === cardId);
   const config = card?.config || {};
 
   let body = `<div style="display:flex;flex-direction:column;gap:14px">`;
@@ -142,6 +159,19 @@ window.openCardFilterSheet = function (cardId, payloadType, cardType) {
       <input type="checkbox" id="cf-future" ${excl?'checked':''}><label for="cf-future" style="margin-bottom:0;cursor:pointer" data-tip="Exclude transactions with a future date">Exclude future transactions</label></div>`;
   }
 
+  // Display-only ordering (not part of the filter criteria above) — current value comes from
+  // the card's own rendered data, which already carries whatever sortBy/groupBy it computed with.
+  const sortOpts = CARD_SORT_OPTIONS[payloadType];
+  if (sortOpts) {
+    const curSort = card?.data?.sortBy || sortOpts[0].value;
+    body += `<div class="form-field"><label>Sort By</label>${buildSelect('cf-sortby', sortOpts, curSort, sortOpts[0].label, false)}</div>`;
+  }
+  const groupOpts = CARD_GROUP_OPTIONS[payloadType];
+  if (groupOpts) {
+    const curGroup = card?.data?.groupBy || groupOpts[0].value;
+    body += `<div class="form-field"><label>Group By</label>${buildSelect('cf-groupby', groupOpts, curGroup, groupOpts[0].label, false)}</div>`;
+  }
+
   body += '</div>';
 
   const hasOverride = Object.keys(fs).length > 0;
@@ -150,8 +180,8 @@ window.openCardFilterSheet = function (cardId, payloadType, cardType) {
   openFilterSheet(
     `Filter — ${title}`,
     body,
-    () => applyCardFilter(cardId, payloadType, cardType, caps),
-    hasOverride ? () => resetCardFilter(cardId, payloadType, cardType) : null
+    () => applyCardFilter(cardId, payloadType, cardType, caps, apiBase),
+    hasOverride ? () => resetCardFilter(cardId, payloadType, cardType, apiBase) : null
   );
   wireDateRange('cf-from', 'cf-to');
 };
@@ -162,7 +192,7 @@ window.toggleCustomDates = function () {
   if (el) el.style.display = tl === 'CUSTOM' ? '' : 'none';
 };
 
-window.applyCardFilter = async function (cardId, payloadType, cardType, caps) {
+window.applyCardFilter = async function (cardId, payloadType, cardType, caps, apiBase = '/api/dashboard') {
   const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
   const getChecked = groupId => getCheckedValues(groupId);
   const getRadio = name => { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ''; };
@@ -198,9 +228,20 @@ window.applyCardFilter = async function (cardId, payloadType, cardType, caps) {
   if (caps.isCumulative) fs.isCumulative = document.getElementById('cf-cumulative')?.checked === true;
   if (caps.future)      { fs.excludeFuture = document.getElementById('cf-future')?.checked !== false; }
 
+  // Display-only ordering — not part of TransactionFilter, so (mirroring mobile's separate
+  // updateCardXxxConfig callback, entirely distinct from its filter-update callback) it's sent as
+  // its own PUT to /cards/{id}/settings rather than merged into the filter body below.
+  const extra = {};
+  if (CARD_SORT_OPTIONS[payloadType])  extra.sortBy  = get('cf-sortby');
+  if (CARD_GROUP_OPTIONS[payloadType]) extra.groupBy = get('cf-groupby');
+
   const isEmpty = Object.keys(fs).length === 0 || (Object.keys(fs).length === 1 && fs.timelineType === 'ALL_TIME' && !fs.customFrom);
 
   closeModal();
+
+  if (Object.keys(extra).length > 0) {
+    await apiWrite('PUT', `${apiBase}/cards/${cardId}/settings`, extra);
+  }
 
   if (!isEmpty) {
     const body = {
@@ -224,10 +265,10 @@ window.applyCardFilter = async function (cardId, payloadType, cardType, caps) {
       queryPayee:     fs.queryPayee     || null,
       excludeFuture:  fs.excludeFuture  !== false
     };
-    await apiWrite('PUT', `/api/dashboard/cards/${cardId}`, body);
+    await apiWrite('PUT', `${apiBase}/cards/${cardId}`, body);
     cardOverrides[cardId] = fs;
   } else {
-    await apiWrite('PUT', `/api/dashboard/cards/${cardId}`, { timelineType:'ALL_TIME', excludeFuture:true, accountIds:[], categoryIds:[], transactionTypes:[], tags:[], currencies:[], statuses:[], paymentMethods:[] });
+    await apiWrite('PUT', `${apiBase}/cards/${cardId}`, { timelineType:'ALL_TIME', excludeFuture:true, accountIds:[], categoryIds:[], transactionTypes:[], tags:[], currencies:[], statuses:[], paymentMethods:[] });
     delete cardOverrides[cardId];
   }
 
@@ -239,16 +280,16 @@ window.applyCardFilter = async function (cardId, payloadType, cardType, caps) {
     if (titleEl) titleEl.insertAdjacentHTML('afterend', newBadge);
   }
 
-  refreshCardContent(cardId, payloadType, cardType);
+  refreshCardContent(cardId, payloadType, cardType, apiBase);
 };
 
-window.resetCardFilter = async function (cardId, payloadType, cardType) {
+window.resetCardFilter = async function (cardId, payloadType, cardType, apiBase = '/api/dashboard') {
   delete cardOverrides[cardId];
   closeModal(); closeFilterSheet();
   const badgeEl = document.querySelector(`[data-card-id="${cardId}"] .dash-card-header .filter-badge`);
   if (badgeEl) badgeEl.remove();
-  await apiWrite('PUT', `/api/dashboard/cards/${cardId}`, { timelineType:'ALL_TIME', excludeFuture:true, accountIds:[], categoryIds:[], transactionTypes:[], tags:[], currencies:[], statuses:[], paymentMethods:[] });
-  refreshCardContent(cardId, payloadType, cardType);
+  await apiWrite('PUT', `${apiBase}/cards/${cardId}`, { timelineType:'ALL_TIME', excludeFuture:true, accountIds:[], categoryIds:[], transactionTypes:[], tags:[], currencies:[], statuses:[], paymentMethods:[] });
+  refreshCardContent(cardId, payloadType, cardType, apiBase);
 };
 
 const ALL_CARD_TYPES = [

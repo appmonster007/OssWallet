@@ -421,6 +421,18 @@ object TimelineService {
         linkedTransactionIds: Map<Long, List<Long>> = emptyMap(),
         precision: Int = this.precision,
         allTxnBreakdown: Boolean = true,
+        /**
+         * When a caller renders only a capped slice of [transactions] (e.g. the dashboard's
+         * Recent Activities card windows to the latest 20 rows for display) but still wants each
+         * group's income/expense total to reflect every matching transaction - not just the ones
+         * that made the rendered cut - pass the full, equally-filtered list here. A transaction
+         * can be real and still pushed out of the capped slice by newer activity; the group total
+         * must not silently drop it. Must carry the SAME filter as [transactions] (unlike
+         * [absoluteHistory], which intentionally includes filter-excluded rows for balance
+         * continuity) - otherwise totals would include rows the caller's filter was meant to
+         * exclude. Defaults to null, which computes totals from [transactions] as before.
+         */
+        totalsBasis: List<TransactionWithBalance>? = null,
     ): List<TransactionGroup> {
         val accountMap = accounts.associateBy { it.id }
         val categoryMap = categories.associateBy { it.id }
@@ -501,6 +513,7 @@ object TimelineService {
         val allItems: List<RecordUiModel> =
             (enrichedTransactions + enrichedPlanned).sortedByDescending { it.timestamp }
         val groupsMap = allItems.groupBy { getGroupKey(it.timestamp, groupingType) }
+        val totalsBasisGroupsMap = totalsBasis?.groupBy { getGroupKey(it.transaction.timestamp, groupingType) }
 
         // 2. Optimized O(N) Balance Calculation for Headers using Anchor & Delta
         val sortedHistory = absoluteHistory.sortedBy { it.transaction.timestamp }
@@ -547,9 +560,10 @@ object TimelineService {
             val opening = openingBalancesMap[key] ?: emptyMap()
             val closing = closingBalancesMap[key] ?: emptyMap()
 
-            val summaryByCurrency = AggregationService.calculateSummaryByCurrency(
-                groupItems.filterIsInstance<ConfirmedTransactionUiModel>()
-                    .map { it.item.transaction })
+            val totalsTransactions = totalsBasisGroupsMap?.get(key)?.map { it.transaction }
+                ?: groupItems.filterIsInstance<ConfirmedTransactionUiModel>()
+                    .map { it.item.transaction }
+            val summaryByCurrency = AggregationService.calculateSummaryByCurrency(totalsTransactions)
             val incomeByCurrency = summaryByCurrency.mapValues { it.value.income }
             val expenseByCurrency = summaryByCurrency.mapValues { it.value.expense }
 

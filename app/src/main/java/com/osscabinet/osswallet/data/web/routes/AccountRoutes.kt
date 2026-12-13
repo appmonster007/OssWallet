@@ -5,11 +5,13 @@ import com.osscabinet.ossWallet.data.web.authenticate
 import com.osscabinet.ossWallet.data.web.dto.*
 import com.osscabinet.ossWallet.data.web.toDto
 import com.osscabinet.ossWallet.domain.model.AccountStructureType
-import com.osscabinet.ossWallet.domain.model.TransactionType
+import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.repository.AccountRepository
 import com.osscabinet.ossWallet.domain.repository.CategoryRepository
 import com.osscabinet.ossWallet.domain.repository.SettingsRepository
 import com.osscabinet.ossWallet.domain.repository.TransactionRepository
+import com.osscabinet.ossWallet.domain.service.aggregation.AggregationService
+import com.osscabinet.ossWallet.domain.service.financial.FinancialSummary
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.usecase.AccountUseCases
 import io.ktor.http.*
@@ -18,6 +20,36 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
+
+/**
+ * Account balance/income/expense/distribution — shared by the account list, detail, and
+ * update handlers below, all three of which used to hand-roll the same `fold()` math
+ * independently. Now backed by [AggregationService.calculateSummaryByCurrency], the same
+ * shared engine mobile's AggregationService calls use.
+ */
+private data class AccountMetrics(
+    val balance: BigDecimal,
+    val income: BigDecimal,
+    val expense: BigDecimal,
+    val transferIn: BigDecimal,
+    val transferOut: BigDecimal,
+    val distribution: Map<String, Double>
+)
+
+private fun computeAccountMetrics(transactions: List<Transaction>): AccountMetrics {
+    val summariesByCurrency = AggregationService.calculateSummaryByCurrency(transactions)
+    val totals = FinancialSummary.aggregate(summariesByCurrency.values)
+    return AccountMetrics(
+        balance = totals.netFlow,
+        income = totals.income.abs(),
+        expense = totals.expense.abs(),
+        transferIn = totals.transferIn.abs(),
+        transferOut = totals.transferOut.abs(),
+        distribution = summariesByCurrency
+            .mapValues { it.value.netFlow.toDouble() }
+            .filter { it.value != 0.0 }
+    )
+}
 
 fun Route.accountRoutes(
     authSessionManager: AuthSessionManager,
@@ -38,32 +70,19 @@ fun Route.accountRoutes(
 
                 val txByAccount = allTransactions.groupBy { it.accountId }
                 val dtos = accounts.map { account ->
-                    val txs = txByAccount[account.id] ?: emptyList()
-                    val balance = txs.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-                    val income = txs.filter { it.transactionType == TransactionType.INCOME }
-                        .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                    val expense = txs.filter { it.transactionType == TransactionType.EXPENSE }
-                        .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                    val transferIn = txs.filter { it.transactionType == TransactionType.TRANSFER_INFLOW }
-                        .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                    val transferOut = txs.filter { it.transactionType == TransactionType.TRANSFER_OUTFLOW }
-                        .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                    val distribution = txs.groupBy { it.currency }
-                        .mapValues { (_, cTxs) ->
-                            cTxs.fold(BigDecimal.ZERO) { a, tx -> a + tx.amount }.toDouble()
-                        }.filter { it.value != 0.0 }
+                    val metrics = computeAccountMetrics(txByAccount[account.id] ?: emptyList())
                     AccountDto(
                         id = account.id,
                         name = account.name,
                         currency = account.currencyCode,
-                        balance = balance.toDouble(),
+                        balance = metrics.balance.toDouble(),
                         type = account.structureType.name,
                         colorHex = account.colorHex,
-                        income = income.toDouble(),
-                        expense = expense.toDouble(),
-                        transferIn = transferIn.toDouble(),
-                        transferOut = transferOut.toDouble(),
-                        distribution = distribution
+                        income = metrics.income.toDouble(),
+                        expense = metrics.expense.toDouble(),
+                        transferIn = metrics.transferIn.toDouble(),
+                        transferOut = metrics.transferOut.toDouble(),
+                        distribution = metrics.distribution
                     )
                 }
                 call.respond(ApiResponse(success = true, data = dtos))
@@ -127,29 +146,17 @@ fun Route.accountRoutes(
                     ?: return@get call.respond(HttpStatusCode.NotFound, ApiResponse<Unit>(success = false, error = "Account not found"))
                 val allTransactions = transactionRepository.getAllTransactionsSync(profileId)
                 val txForAccount = allTransactions.filter { it.accountId == account.id }
-                val balance = txForAccount.fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-                val income = txForAccount.filter { it.transactionType == TransactionType.INCOME }
-                    .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                val expense = txForAccount.filter { it.transactionType == TransactionType.EXPENSE }
-                    .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                val transferIn = txForAccount.filter { it.transactionType == TransactionType.TRANSFER_INFLOW }
-                    .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                val transferOut = txForAccount.filter { it.transactionType == TransactionType.TRANSFER_OUTFLOW }
-                    .fold(BigDecimal.ZERO) { a, tx -> a + tx.amount.abs() }
-                val distribution = txForAccount.groupBy { it.currency }
-                    .mapValues { (_, cTxs) ->
-                        cTxs.fold(BigDecimal.ZERO) { a, tx -> a + tx.amount }.toDouble()
-                    }.filter { it.value != 0.0 }
+                val metrics = computeAccountMetrics(txForAccount)
                 val categoryMap = categoryRepository.getAllCategoriesSync().associateBy { it.id }
                 val accountMap = accountRepository.getAllAccountsSync(profileId).associateBy { it.id }
                 val recentTx = txForAccount.sortedByDescending { it.timestamp }.take(20).map { it.toDto(categoryMap, accountMap) }
                 val accountDto = AccountDto(
                     id = account.id, name = account.name, currency = account.currencyCode,
-                    balance = balance.toDouble(), type = account.structureType.name,
+                    balance = metrics.balance.toDouble(), type = account.structureType.name,
                     colorHex = account.colorHex,
-                    income = income.toDouble(), expense = expense.toDouble(),
-                    transferIn = transferIn.toDouble(), transferOut = transferOut.toDouble(),
-                    distribution = distribution
+                    income = metrics.income.toDouble(), expense = metrics.expense.toDouble(),
+                    transferIn = metrics.transferIn.toDouble(), transferOut = metrics.transferOut.toDouble(),
+                    distribution = metrics.distribution
                 )
                 call.respond(ApiResponse(success = true, data = AccountDetailDto(
                     account = accountDto,
@@ -188,8 +195,9 @@ fun Route.accountRoutes(
                 accountRepository.updateAccount(updated, profileId)
                 val allTransactions =
                     transactionRepository.getAllTransactionsSync(profileId)
-                val balance = allTransactions.filter { it.accountId == updated.id }
-                    .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
+                val balance = computeAccountMetrics(
+                    allTransactions.filter { it.accountId == updated.id }
+                ).balance
                 call.respond(
                     ApiResponse(
                         success = true, data = AccountDto(

@@ -568,6 +568,10 @@ object CardAggregationService {
             baseCurrency = input.targetCurrency,
             exchangeRates = input.exchangeRates,
             allTxnBreakdown = config.allTxnBreakdown,
+            // transactionsWithBalance already carries this card's own filter (effectiveFilter),
+            // just not the take(20) render cap, so a day's total still counts rows pushed off
+            // the rendered slice by newer activity instead of silently dropping them.
+            totalsBasis = transactionsWithBalance,
         )
 
         return CardRenderData.RecentActivities(

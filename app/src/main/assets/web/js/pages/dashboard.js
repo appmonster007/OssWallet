@@ -69,18 +69,21 @@ async function renderDashboard() {
   } catch (e) { if (e.message !== 'Session expired') showError('Error loading dashboard.'); }
 }
 
-async function refreshCardContent(cardId, payloadType, cardType) {
+// Shared by Dashboard and Analytics cards (called from cards.js after a filter/setting save) —
+// apiBase picks which screen's card list to re-fetch and re-search, since a card only exists in
+// ONE of /api/dashboard's flat array or /api/analytics's { cards: [...] } shape, never both.
+async function refreshCardContent(cardId, payloadType, cardType, apiBase = '/api/dashboard') {
   const el = document.getElementById('card-body-' + cardId);
   if (!el) return;
   el.innerHTML = '<div class="loading-wrap"><div class="spinner" style="width:20px;height:20px;border-width:2px;margin:20px auto"></div></div>';
   try {
-    const resp = await apiFetch('/api/dashboard');
-    const cards = resp.success ? (resp.data || []) : [];
+    const resp = await apiFetch(apiBase);
+    const cards = resp.success ? (apiBase === '/api/dashboard' ? (resp.data || []) : (resp.data?.cards || [])) : [];
     const card = cards.find(c => c.cardId === cardId);
-    if (!card) { el.innerHTML = '<div class="alert alert-warn" style="font-size:0.85rem">Card not found in dashboard.</div>'; return; }
+    if (!card) { el.innerHTML = '<div class="alert alert-warn" style="font-size:0.85rem">Card not found.</div>'; return; }
     const d  = card.data;
     const pt = d.type ? d.type.split('.').pop() : payloadType;
-    el.innerHTML = dispatchCardBody(card, d, pt);
+    el.innerHTML = dispatchCardBody(card, d, pt, apiBase);
     const badgeEl = document.querySelector(`[data-card-id="${cardId}"] .dash-card-header .filter-badge`);
     const newBadge = filterBadge(card.filterSummary);
     if (badgeEl) { badgeEl.outerHTML = newBadge || ''; }

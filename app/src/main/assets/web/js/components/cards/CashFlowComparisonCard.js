@@ -1,4 +1,4 @@
-function renderCashFlowComparisonCard(d, cardId, metric) {
+function renderCashFlowComparisonCard(d, cardId, metric, apiBase = '/api/dashboard') {
   const current=d.current||[], previous=d.previous||[], lastYear=d.lastYear||[];
   if (!current.length && !previous.length) return '<p class="empty-state">No comparison data.</p>';
 
@@ -29,7 +29,7 @@ function renderCashFlowComparisonCard(d, cardId, metric) {
 
   const toggleHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px">
     <div style="display:flex; gap:6px">
-      ${['net','income','expense'].map(opt=>`<button class="btn btn-sm ${m.toLowerCase()===opt?'btn-primary':'btn-ghost'}" style="text-transform:capitalize" onclick="updateCardSetting('${esc(cardId)}', {selectedMetric:'${opt.toUpperCase()}'}, 'CashFlowComparison')">${opt}</button>`).join('')}
+      ${['net','income','expense'].map(opt=>`<button class="btn btn-sm ${m.toLowerCase()===opt?'btn-primary':'btn-ghost'}" style="text-transform:capitalize" onclick="updateCardSetting('${esc(cardId)}', {selectedMetric:'${opt.toUpperCase()}'}, 'CashFlowComparison', '${esc(apiBase)}')">${opt}</button>`).join('')}
     </div>
     <span style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; font-weight:700">${isCumulative ? 'Cumulative' : 'Trend'}</span>
   </div>`;

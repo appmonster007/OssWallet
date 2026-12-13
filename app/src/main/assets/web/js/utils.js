@@ -314,27 +314,33 @@ function pinnedAccountsWrap(card, bodyHtml, payloadType) {
   </div>`;
 }
 
-function dashCardWrap(card, bodyHtml, payloadType) {
+function dashCardWrap(card, bodyHtml, payloadType, apiBase = '/api/dashboard') {
   const override = cardOverrides[card.cardId];
   const activeBadge = override ? filterBadge(override) : filterBadge(card.filterSummary);
+  // Add/remove-card (and its "✕" action) only exists on Dashboard — Analytics has no
+  // POST /cards or DELETE /cards/{id}, so hide the button rather than wiring it to a
+  // nonexistent endpoint.
+  const removeBtn = apiBase === '/api/dashboard'
+    ? `<button class="btn-icon" title="Remove card" onclick="removeDashboardCard('${esc(card.cardId)}')">✕</button>`
+    : '';
   return `<div class="dash-card" data-card-id="${esc(card.cardId)}">
     <div class="dash-card-header">
       <span class="dash-card-title">${esc(card.title||'')}</span>
       ${activeBadge}
       <div class="dash-card-actions">
-        <button class="btn-icon" title="Filter" onclick="openCardFilterSheet('${esc(card.cardId)}','${esc(payloadType||'')}','${esc(card.cardType||'')}')">⚙</button>
-        <button class="btn-icon" title="Remove card" onclick="removeDashboardCard('${esc(card.cardId)}')">✕</button>
+        <button class="btn-icon" title="Filter" onclick="openCardFilterSheet('${esc(card.cardId)}','${esc(payloadType||'')}','${esc(card.cardType||'')}','${esc(apiBase)}')">⚙</button>
+        ${removeBtn}
       </div>
     </div>
     <div class="dash-card-body" id="card-body-${esc(card.cardId)}">${bodyHtml}</div>
   </div>`;
 }
 
-function dispatchCardRender(card, d, payloadType) {
-  return dashCardWrap(card, dispatchCardBody(card, d, payloadType), payloadType);
+function dispatchCardRender(card, d, payloadType, apiBase = '/api/dashboard') {
+  return dashCardWrap(card, dispatchCardBody(card, d, payloadType, apiBase), payloadType, apiBase);
 }
 
-function dispatchCardBody(card, d, payloadType) {
+function dispatchCardBody(card, d, payloadType, apiBase = '/api/dashboard') {
   // Inject cardId into payload so render functions can use it for drill-down navigation
   if (d && !d.cardId) d.cardId = card.cardId;
   switch (payloadType) {
@@ -347,56 +353,45 @@ function dispatchCardBody(card, d, payloadType) {
     case 'Loans':                 return renderLoansCard(d);
     case 'RecentActivities':      return renderRecentActivitiesCard(d);
     case 'AccountHero':           return renderAccountHeroCard(d);
-    case 'CategoryBreakdown':     return renderCategoryBreakdownCard(card, d, card.cardType==='CATEGORY_TREEMAP');
-    case 'CashFlowComparison':    { if (!window.cachedCfcData) window.cachedCfcData={}; window.cachedCfcData[card.cardId]=d; return renderCashFlowComparisonCard(d, card.cardId); }
+    case 'CategoryBreakdown':     return renderCategoryBreakdownCard(card, d, card.cardType==='CATEGORY_TREEMAP', apiBase);
+    case 'CashFlowComparison':    { if (!window.cachedCfcData) window.cachedCfcData={}; window.cachedCfcData[card.cardId]=d; return renderCashFlowComparisonCard(d, card.cardId, undefined, apiBase); }
     case 'IncomeExpenseBar':      return renderIncomeExpenseBarCard(d);
-    case 'CategorySpendingTrend': return renderCategorySpendingTrendCard(d);
-    case 'TagUpSetPlot':          return renderTagUpSetPlotCard(d, d.baseCurrency||'');
+    case 'CategorySpendingTrend': return renderCategorySpendingTrendCard(d, apiBase);
+    case 'TagUpSetPlot':          return renderTagUpSetPlotCard(d, d.baseCurrency||'', apiBase);
     case 'Error':                 return `<div class="alert alert-error">${esc(d.message||'Error loading card.')}</div>`;
     default:                      return `<p class="empty-state">Unknown card type: ${esc(d.type||card.cardType||'')}</p>`;
   }
 }
 
-function refreshCardUI(cardId) {
+function refreshCardUI(cardId, apiBase = '/api/dashboard') {
   const el = document.getElementById('card-body-' + cardId);
   if (!el) return;
-  const dataSrc = window.lastDashboardData || (window.lastAnalyticsResponse ? window.lastAnalyticsResponse.cards : null);
+  // Resolve deterministically by apiBase, not a `||` chain that always prefers Dashboard -
+  // a stale window.lastDashboardData from an earlier visit to that screen must not win over
+  // the correct Analytics list when refreshing an Analytics card (and vice versa).
+  const dataSrc = apiBase === '/api/analytics'
+    ? (window.lastAnalyticsResponse ? window.lastAnalyticsResponse.cards : null)
+    : window.lastDashboardData;
   if (dataSrc) {
     const card = dataSrc.find(c => c.cardId === cardId);
     if (card) {
       const d = card.data;
       const pt = d.type ? d.type.split('.').pop() : '';
-      el.innerHTML = dispatchCardBody(card, d, pt);
+      el.innerHTML = dispatchCardBody(card, d, pt, apiBase);
     }
   }
 }
 
-async function refreshCardContent(cardId, payloadType, cardType) {
-  try {
-    const res = await apiFetch(`/api/dashboard/cards/${cardId}`);
-    if (res.success) {
-      const card = res.data;
-      const d = card.data || {};
-      const el = document.getElementById('card-body-' + cardId);
-      if (el) el.innerHTML = dispatchCardBody(card, d, payloadType || d.type?.split('.').pop());
+// refreshCardContent lives in dashboard.js (and must be called with the right apiBase for an
+// Analytics card) — NOT redefined here. A second, dead definition used to live here, shadowed
+// at runtime by dashboard.js's (which loads after this file) and hitting a GET
+// /api/dashboard/cards/{id} endpoint that doesn't exist; removed rather than left as dead code.
 
-      // Update filter badge if any
-      const badgeEl = document.querySelector(`[data-card-id="${cardId}"] .dash-card-header .filter-badge`);
-      const newBadge = filterBadge(card.filterSummary);
-      if (badgeEl) { badgeEl.outerHTML = newBadge || ''; }
-      else if (newBadge) {
-        const titleEl = document.querySelector(`[data-card-id="${cardId}"] .dash-card-title`);
-        if (titleEl) titleEl.insertAdjacentHTML('afterend', newBadge);
-      }
-    }
-  } catch (e) { console.error('Failed to refresh card', cardId, e); }
-}
-
-async function updateCardSetting(cardId, settings, payloadType) {
+async function updateCardSetting(cardId, settings, payloadType, apiBase = '/api/dashboard') {
   try {
-    const res = await apiWrite('PUT', `/api/dashboard/cards/${cardId}`, settings);
+    const res = await apiWrite('PUT', `${apiBase}/cards/${cardId}`, settings);
     if (res.success) {
-      await refreshCardContent(cardId, payloadType);
+      await refreshCardContent(cardId, payloadType, undefined, apiBase);
     } else {
       showToast('Failed to update card: ' + (res.error || ''), 'error');
     }

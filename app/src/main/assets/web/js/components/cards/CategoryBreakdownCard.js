@@ -1,6 +1,6 @@
 const chartNavStack = {};
 
-function renderCategoryBreakdownCard(card, d, isTreemap) {
+function renderCategoryBreakdownCard(card, d, isTreemap, apiBase = '/api/dashboard') {
   const cardId = card.cardId;
   if (!chartNavStack[cardId]) chartNavStack[cardId] = [d.items || []];
 
@@ -12,14 +12,14 @@ function renderCategoryBreakdownCard(card, d, isTreemap) {
     const item = items[idx];
     if (item.subcategories && item.subcategories.length > 0) {
       chartNavStack[cid].push(item.subcategories);
-      refreshCardUI(cid);
+      refreshCardUI(cid, apiBase);
     }
   };
 
   window.chartGoBack = (cid) => {
     if (chartNavStack[cid].length > 1) {
       chartNavStack[cid].pop();
-      refreshCardUI(cid);
+      refreshCardUI(cid, apiBase);
     }
   };
 

@@ -137,7 +137,9 @@ class WebApiRoutes(
                     plannedPaymentRepository,
                     transactionManager,
                     transactionUseCases,
-                    attachmentRepository
+                    attachmentRepository,
+                    tagRepository,
+                    currencyRepository
                 )
                 attachmentRoutes(
                     authSessionManager,

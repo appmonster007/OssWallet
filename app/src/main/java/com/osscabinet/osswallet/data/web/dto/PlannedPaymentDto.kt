@@ -26,5 +26,6 @@ data class PlannedPaymentDto(
     val gpsLocation: String? = null,
     val warrantyExpiration: Long? = null,
     val payee: String? = null,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    val isRateFixed: Boolean = false
 )

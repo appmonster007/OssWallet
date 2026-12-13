@@ -439,6 +439,12 @@ object TransactionEntryService {
             return currentState.copy(source = currentState.source.copy(amount = amountStr))
         }
 
+        // Clearing one leg clears the other: a blank field means "nothing entered yet",
+        // not "zero", so there is nothing to project a counterpart amount from.
+        if (amountStr.isBlank()) {
+            return clearedTransferState(currentState, activeSide = AmountEditingSide.SOURCE, rawInput = amountStr)
+        }
+
         val sync = syncTransferState(
             sourceAmount = inputAmount,
             targetAmount = currentState.destination.amountValue,
@@ -468,6 +474,10 @@ object TransactionEntryService {
         currentState: StateUpdateResult,
         exchangeRates: ExchangeRateSnapshot
     ): StateUpdateResult {
+        if (amountStr.isBlank()) {
+            return clearedTransferState(currentState, activeSide = AmountEditingSide.TARGET, rawInput = amountStr)
+        }
+
         val inputAmount = (amountStr.toBigDecimalOrNull() ?: BigDecimal.ZERO).abs()
         val sync = syncTransferState(
             sourceAmount = currentState.source.amountValue,
@@ -492,6 +502,10 @@ object TransactionEntryService {
 
     /**
      * Standardised account selection logic with currency resolution and transfer enforcement.
+     *
+     * A manually fixed rate only makes sense for the currency pair it was set against, so any
+     * account selection that changes either leg's currency clears [StateUpdateResult.isRateFixed]
+     * — the caller is expected to follow up with a live rate refetch.
      */
     fun handleAccountSelection(
         accountId: String?,
@@ -503,7 +517,7 @@ object TransactionEntryService {
         val account = accounts.find { it.id == accountId }
         val newRef = accountId?.let { AccountRef.fromStored(it) } ?: AccountRef.Unselected
 
-        return if (isSource) {
+        val updated = if (isSource) {
             val newCurrency = resolveSideCurrency(
                 account = newRef,
                 accountCurrency = account?.currencyCode,
@@ -559,6 +573,31 @@ object TransactionEntryService {
                 source = currentState.source.copy(currency = finalSourceCurrency)
             )
         }
+
+        val currencyChanged = updated.source.currency != currentState.source.currency ||
+            updated.destination.currency != currentState.destination.currency
+
+        return if (currencyChanged) updated.copy(isRateFixed = false) else updated
+    }
+
+    /**
+     * Shared result for a field the user cleared: the counterpart leg is cleared too, since there
+     * is no amount left to project a conversion from.
+     */
+    private fun clearedTransferState(
+        currentState: StateUpdateResult,
+        activeSide: AmountEditingSide,
+        rawInput: String
+    ): StateUpdateResult = if (activeSide == AmountEditingSide.SOURCE) {
+        currentState.copy(
+            source = currentState.source.copy(amount = rawInput),
+            destination = currentState.destination.copy(amount = "")
+        )
+    } else {
+        currentState.copy(
+            source = currentState.source.copy(amount = ""),
+            destination = currentState.destination.copy(amount = rawInput)
+        )
     }
 
     /**

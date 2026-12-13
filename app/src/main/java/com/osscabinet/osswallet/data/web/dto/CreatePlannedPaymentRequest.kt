@@ -25,6 +25,7 @@ data class CreatePlannedPaymentRequest(
     val targetAccountId: String? = null,
     val targetCurrency: String? = null,
     val transferRate: Double = 1.0,
+    val isRateFixed: Boolean = false,
     val gpsLocation: String? = null,
     val location: String? = null,
     val warrantyExpiration: Long? = null

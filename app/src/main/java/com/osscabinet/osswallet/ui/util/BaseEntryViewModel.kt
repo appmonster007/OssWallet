@@ -64,6 +64,11 @@ abstract class BaseEntryViewModel(
     protected abstract fun getAmountValue(): BigDecimal
     protected abstract fun applyRateUpdate(rate: BigDecimal, targetAmountStr: String)
 
+    /** Recalculates only while the user hasn't pinned a custom rate. */
+    protected fun recalculateUnlessRateFixed() {
+        if (!getIsRateFixed()) recalculateExchangeRate()
+    }
+
     protected fun recalculateExchangeRate() {
         rateJob?.cancel()
         rateJob = viewModelScope.launch {

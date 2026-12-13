@@ -18,6 +18,7 @@ import com.osscabinet.ossWallet.domain.repository.TagRepository
 import com.osscabinet.ossWallet.domain.repository.TemplateRepository
 import com.osscabinet.ossWallet.domain.repository.TransactionRepository
 import com.osscabinet.ossWallet.domain.repository.WebServerRepository
+import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.service.security.AppLockGate
 import com.osscabinet.ossWallet.domain.usecase.AccountUseCases
@@ -71,6 +72,7 @@ class WebServerManager @Inject constructor(
     private val cardComputerRegistry: CardComputerRegistry,
     private val templateRepository: TemplateRepository,
     private val transactionManager: TransactionManager,
+    private val plannedPaymentConfirmer: PlannedPaymentConfirmer,
     private val transactionUseCases: TransactionUseCases,
     private val accountUseCases: AccountUseCases,
     private val appLockGate: AppLockGate,
@@ -138,6 +140,7 @@ class WebServerManager @Inject constructor(
             cardComputerRegistry = cardComputerRegistry,
             templateRepository = templateRepository,
             transactionManager = transactionManager,
+            plannedPaymentConfirmer = plannedPaymentConfirmer,
             transactionUseCases = transactionUseCases,
             accountUseCases = accountUseCases,
             appLockGate = appLockGate,

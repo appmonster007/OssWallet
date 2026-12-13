@@ -160,6 +160,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             destination = destination,
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
+            isRateFixed = template.isRateFixed,
             recurrenceType = schedule.recurrenceRule.type,
             recurrenceInterval = schedule.recurrenceRule.interval,
             dayOfWeek = schedule.recurrenceRule.dayOfWeek,
@@ -240,6 +241,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             selectedTags = existing.tags,
             plannedPaymentStatus = existing.status,
             exchangeRate = existing.transferRate,
+            isRateFixed = existing.isRateFixed,
             isNumpadVisible = false // Never auto-open in edit mode
         )
     }
@@ -318,10 +320,11 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                     val nextTarget = if (s.isTransfer && s.destination.account.isOutside) event.currency else s.targetCurrency
                     s.copy(
                         source = s.source.copy(currency = event.currency),
-                        destination = s.destination.copy(currency = nextTarget)
+                        destination = s.destination.copy(currency = nextTarget),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is PlannedPaymentEntryEvent.SetTargetCurrency -> {
@@ -329,10 +332,11 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                     val nextSource = if (s.isTransfer && s.source.account.isOutside) event.currency else s.currency
                     s.copy(
                         destination = s.destination.copy(currency = event.currency ?: ""),
-                        source = s.source.copy(currency = nextSource ?: s.currency)
+                        source = s.source.copy(currency = nextSource ?: s.currency),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is PlannedPaymentEntryEvent.SetExchangeRate -> _state.update { it.withManualRate(event.rate) }
@@ -482,6 +486,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             destination = destination,
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
+            isRateFixed = template.isRateFixed,
             payee = template.payee ?: "",
             note = template.note ?: "",
             paymentMethod = template.paymentMethod ?: PaymentMethod.CASH,
@@ -541,10 +546,6 @@ class PlannedPaymentEntryViewModel @Inject constructor(
         recalculateUnlessRateFixed()
     }
 
-    private fun recalculateUnlessRateFixed() {
-        if (!_state.value.isRateFixed) recalculateExchangeRate()
-    }
-
     private fun setLinkedTransactions(ids: List<Long>) {
         viewModelScope.launch {
             val profileId = settingsRepository.currentProfileId.first()
@@ -593,6 +594,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                 targetAccountId = request.targetAccountId,
                 targetCurrency = request.targetCurrency,
                 transferRate = request.transferRate,
+                isRateFixed = s.isTransfer && s.isRateFixed,
                 currency = request.currency,
                 payee = request.payee,
                 note = request.note,
@@ -630,6 +632,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             targetAccountId = request.targetAccountId,
             targetCurrency = request.targetCurrency,
             transferRate = request.transferRate,
+            isRateFixed = s.isTransfer && s.isRateFixed,
             currency = request.currency,
             payee = request.payee,
             note = request.note,

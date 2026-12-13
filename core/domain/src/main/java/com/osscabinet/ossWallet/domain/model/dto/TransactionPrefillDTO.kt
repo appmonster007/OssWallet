@@ -34,6 +34,9 @@ data class TransactionPrefillDTO(
     val targetAccountId: String? = null,
     val targetCurrency: String? = null,
     val exchangeRate: String = "1.0",
+    // Whether [exchangeRate] should be reused verbatim (true) or treated as a live-rate seed that
+    // the entry screen should immediately refetch and overwrite (false).
+    val isRateFixed: Boolean = false,
     val transactionType: com.osscabinet.ossWallet.domain.model.TransactionType? = null,
     // For clone functionality
     val clonedFromTransactionId: Long? = null,
@@ -73,6 +76,8 @@ data class TransactionPrefillDTO(
                 targetAccountId = transaction.targetAccountId,
                 targetCurrency = transaction.targetCurrency,
                 exchangeRate = transaction.transferRate.toPlainString(),
+                // A clone reproduces the exact transaction it was cloned from, rate included.
+                isRateFixed = true,
                 transactionType = transaction.transactionType,
                 clonedFromTransactionId = clonedFromId ?: transaction.id,
                 timestamp = transaction.timestamp, // Keep original timestamp for splits
@@ -100,6 +105,7 @@ data class TransactionPrefillDTO(
                 targetAccountId = template.targetAccountId,
                 targetCurrency = template.targetCurrency,
                 exchangeRate = template.transferRate.toPlainString(),
+                isRateFixed = template.isRateFixed,
                 transactionType = when {
                     template.entryMode == EntryMode.INCOME -> com.osscabinet.ossWallet.domain.model.TransactionType.INCOME
                     template.entryMode == EntryMode.TRANSFER -> com.osscabinet.ossWallet.domain.model.TransactionType.TRANSFER_OUTFLOW
@@ -131,6 +137,7 @@ data class TransactionPrefillDTO(
                 targetAccountId = payment.targetAccountId,
                 targetCurrency = payment.targetCurrency,
                 exchangeRate = payment.transferRate.toPlainString(),
+                isRateFixed = payment.isRateFixed,
                 transactionType = when {
                     payment.entryMode == EntryMode.INCOME -> com.osscabinet.ossWallet.domain.model.TransactionType.INCOME
                     payment.entryMode == EntryMode.TRANSFER -> com.osscabinet.ossWallet.domain.model.TransactionType.TRANSFER_OUTFLOW

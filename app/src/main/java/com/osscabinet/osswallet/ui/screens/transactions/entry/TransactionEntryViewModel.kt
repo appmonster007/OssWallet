@@ -399,6 +399,7 @@ class TransactionEntryViewModel @Inject constructor(
                     ?: prefill.linkedTransactionIds,
                 selectedDateMillis = prefill.timestamp ?: it.selectedDateMillis,
                 exchangeRate = effectiveRate,
+                isRateFixed = isTransfer && prefill.isRateFixed,
                 selectedTemplateName = if (prefill.sourceTemplateId != null) prefill.name else it.selectedTemplateName,
                 prefillDto = prefill,
                 isSplitMode = prefill.isSplitMode,
@@ -407,9 +408,9 @@ class TransactionEntryViewModel @Inject constructor(
             )
         }
 
-        // Only recalculate the live rate when no custom rate was provided (1 is the default).
-        // compareTo avoids the "1" vs "1.0" scale mismatch.
-        if (isTransfer && rate.compareTo(BigDecimal.ONE) == 0) recalculateExchangeRate()
+        // Only recalculate the live rate when the source didn't pin it (template/planned-payment
+        // isRateFixed = false means the stored rate was always just a live-rate seed).
+        if (isTransfer && !prefill.isRateFixed) recalculateExchangeRate()
     }
 
     private fun plain(amount: BigDecimal): String = amount.stripTrailingZeros().toPlainString()
@@ -504,10 +505,11 @@ class TransactionEntryViewModel @Inject constructor(
                     val nextTarget = if (s.isTransfer && s.destination.account.isOutside) event.currency else s.targetCurrency
                     s.copy(
                         source = s.source.copy(currency = event.currency),
-                        destination = s.destination.copy(currency = nextTarget)
+                        destination = s.destination.copy(currency = nextTarget),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is TransactionEntryEvent.SetTargetCurrency -> {
@@ -515,10 +517,11 @@ class TransactionEntryViewModel @Inject constructor(
                     val nextSource = if (s.isTransfer && s.source.account.isOutside) event.currency else s.selectedCurrency
                     s.copy(
                         destination = s.destination.copy(currency = event.currency),
-                        source = s.source.copy(currency = nextSource)
+                        source = s.source.copy(currency = nextSource),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is TransactionEntryEvent.SetExchangeRate -> update { it.withManualRate(event.rate) }
@@ -667,10 +670,6 @@ class TransactionEntryViewModel @Inject constructor(
             ).withTransferCategoryForShape()
         }
         recalculateUnlessRateFixed()
-    }
-
-    private fun recalculateUnlessRateFixed() {
-        if (!_state.value.isRateFixed) recalculateExchangeRate()
     }
 
     private fun addLinkedTransaction(id: Long) {

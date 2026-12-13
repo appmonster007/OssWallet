@@ -16,14 +16,14 @@ import com.osscabinet.ossWallet.domain.model.Filter
 import com.osscabinet.ossWallet.domain.model.Loan
 import com.osscabinet.ossWallet.domain.model.LoanPayment
 import com.osscabinet.ossWallet.domain.model.OccurrenceStatus
-import com.osscabinet.ossWallet.domain.model.PaymentMethod
+import com.osscabinet.ossWallet.domain.service.management.ConfirmResult
+import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer
 import com.osscabinet.ossWallet.domain.model.PlannedPayment
 import com.osscabinet.ossWallet.domain.model.Tag
 import com.osscabinet.ossWallet.domain.model.Template
 import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.model.TransactionFilter
 import com.osscabinet.ossWallet.domain.model.TransactionListState
-import com.osscabinet.ossWallet.domain.model.dto.TransactionRequest
 import com.osscabinet.ossWallet.domain.model.settings.DashboardCardsConfig
 import com.osscabinet.ossWallet.domain.model.settings.ScreenContext
 import com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType
@@ -43,7 +43,6 @@ import com.osscabinet.ossWallet.domain.repository.TagRepository
 import com.osscabinet.ossWallet.domain.repository.TemplateRepository
 import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
-import com.osscabinet.ossWallet.domain.service.management.TransactionEntryService
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.service.timeline.TimelineService
 import com.osscabinet.ossWallet.domain.usecase.TransactionUseCases
@@ -118,6 +117,7 @@ class DashboardViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val cardRenderCache: CardRenderCache,
     private val dispatchers: DispatcherProvider,
+    private val plannedPaymentConfirmer: PlannedPaymentConfirmer,
 ) : BaseViewModel(settingsRepository), CardUpdateHandler {
 
     override val cardUpdateScope = viewModelScope
@@ -641,46 +641,20 @@ class DashboardViewModel @Inject constructor(
         val state = (uiState.value as? DashboardUiState.Success) ?: return
         val payment = state.plannedPayments.find { it.id == id } ?: return
 
-        // Idempotency: Check if already confirmed for this occurrence (Story 2.3 Patch)
-        if (state.allTransactions.any { it.sourcePlannedPaymentId == id && it.timestamp >= scheduledDate && it.timestamp < scheduledDate + 24 * 60 * 60 * 1000 }) {
-            _snackbarMessage.value = "Already confirmed for this date"
-            return
-        }
-
         viewModelScope.launch {
             val profileId = settingsRepository.currentProfileId.first()
-            val request = TransactionRequest(
-                name = payment.name,
-                amount = TransactionEntryService.getMagnitude(payment.amount),
-                entryMode = payment.entryMode,
-                accountId = payment.accountId.takeIf { !it.isNullOrBlank() } ?: return@launch,
-                currency = payment.currency,
-                categoryId = payment.categoryId,
-                tags = payment.tags,
-                paymentMethod = payment.paymentMethod ?: PaymentMethod.CASH,
-                timestamp = System.currentTimeMillis(),
-                payee = payment.payee ?: "",
-                note = payment.note ?: "",
-                targetAccountId = payment.targetAccountId,
-                targetCurrency = payment.targetCurrency,
-                transferRate = payment.transferRate,
-                sourcePlannedPaymentId = payment.id,
-                warrantyExpiration = payment.warrantyExpiration,
-                gpsLocation = payment.gpsLocation
-            )
-            val transactionId = transactionManager.handleSaveTransaction(
-                existingTransaction = null,
-                request = request,
-                profileId = profileId,
-                sourcePlannedPaymentId = payment.id,
-                scheduledDate = scheduledDate
-            )
-            _lastUndoAction.value = UndoAction.ConfirmUndo(
-                paymentId = payment.id,
-                scheduledDate = scheduledDate,
-                transactionId = transactionId,
-                prevLastTriggeredDate = payment.schedule.lastTriggeredDate
-            )
+            when (val result = plannedPaymentConfirmer.confirm(payment, scheduledDate, profileId)) {
+                is ConfirmResult.Confirmed -> _lastUndoAction.value = UndoAction.ConfirmUndo(
+                    paymentId = payment.id,
+                    scheduledDate = scheduledDate,
+                    transactionId = result.transactionId,
+                    prevLastTriggeredDate = payment.schedule.lastTriggeredDate
+                )
+
+                is ConfirmResult.AlreadyHandled -> _snackbarMessage.value = "Already confirmed for this date"
+                is ConfirmResult.NeedsReview -> _snackbarMessage.value = "Open the app to confirm ${result.paymentName}"
+                ConfirmResult.NotFound -> Unit
+            }
         }
     }
 

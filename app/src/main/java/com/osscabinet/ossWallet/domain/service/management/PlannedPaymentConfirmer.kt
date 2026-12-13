@@ -1,12 +1,15 @@
 package com.osscabinet.ossWallet.domain.service.management
 
+import com.osscabinet.ossWallet.domain.model.EntryMode
 import com.osscabinet.ossWallet.domain.model.OccurrenceStatus
 import com.osscabinet.ossWallet.domain.model.PaymentMethod
 import com.osscabinet.ossWallet.domain.model.PlannedPayment
 import com.osscabinet.ossWallet.domain.model.dto.TransactionRequest
 import com.osscabinet.ossWallet.domain.repository.CategoryRepository
+import com.osscabinet.ossWallet.domain.repository.ComputationRepository
 import com.osscabinet.ossWallet.domain.repository.PlannedPaymentRepository
 import com.osscabinet.ossWallet.domain.repository.TemplateRepository
+import kotlinx.coroutines.flow.first
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
@@ -27,7 +30,8 @@ class PlannedPaymentConfirmer @Inject constructor(
     private val plannedPaymentRepository: PlannedPaymentRepository,
     private val templateRepository: TemplateRepository,
     private val categoryRepository: CategoryRepository,
-    private val transactionManager: TransactionManager
+    private val transactionManager: TransactionManager,
+    private val computationRepository: ComputationRepository
 ) {
     suspend fun confirm(paymentId: Long, scheduledDate: Long, profileId: Int): ConfirmResult {
         val payment = plannedPaymentRepository.getById(paymentId) ?: return ConfirmResult.NotFound
@@ -68,7 +72,21 @@ class PlannedPaymentConfirmer @Inject constructor(
         val status = template?.transactionStatus ?: payment.transactionStatus
         val targetAccountId = template?.targetAccountId ?: payment.targetAccountId
         val targetCurrency = template?.targetCurrency ?: payment.targetCurrency
-        val transferRate = template?.transferRate ?: payment.transferRate
+        val storedTransferRate = template?.transferRate ?: payment.transferRate
+        val isRateFixed = template?.isRateFixed ?: payment.isRateFixed
+
+        // A fixed rate is reused verbatim; otherwise the occurrence always reflects the rate at
+        // the moment it actually fires, not whatever was live when the plan/template was saved.
+        val transferRate = if (entryMode == EntryMode.TRANSFER && !isRateFixed) {
+            val rates = computationRepository.exchangeRatesSnapshot.first()
+            TransactionEntryService.getMarketRate(
+                fromCurrency = currency,
+                toCurrency = targetCurrency ?: currency,
+                exchangeRates = rates
+            )
+        } else {
+            storedTransferRate
+        }
 
         val categoryName = categoryRepository.getAllCategoriesSync()
             .find { it.id == categoryId }?.name ?: "Planned Payment"

@@ -36,6 +36,7 @@ data class TemplateEntity(
     val targetAccountId: String? = null,
     val targetCurrency: String? = null,
     val transferRate: BigDecimal = BigDecimal.ONE,
+    val isRateFixed: Boolean = false,
     val note: String? = null,
     val payee: String? = null,
     val location: String? = null,

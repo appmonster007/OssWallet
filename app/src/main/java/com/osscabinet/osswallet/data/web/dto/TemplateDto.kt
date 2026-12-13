@@ -25,7 +25,8 @@ data class TemplateDto(
     val icon: String? = null,
     val colorHex: String? = null,
     val isStarred: Boolean = false,
-    val displayOrder: Int = 0
+    val displayOrder: Int = 0,
+    val isRateFixed: Boolean = false
 )
 
 @Serializable
@@ -50,7 +51,8 @@ data class CreateTemplateRequest(
     val icon: String? = null,
     val colorHex: String? = null,
     val isStarred: Boolean = false,
-    val displayOrder: Int = 0
+    val displayOrder: Int = 0,
+    val isRateFixed: Boolean = false
 )
 
 @Serializable
@@ -75,7 +77,8 @@ data class UpdateTemplateRequest(
     val icon: String? = null,
     val colorHex: String? = null,
     val isStarred: Boolean? = null,
-    val displayOrder: Int? = null
+    val displayOrder: Int? = null,
+    val isRateFixed: Boolean? = null
 )
 
 @Serializable

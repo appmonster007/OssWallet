@@ -12,10 +12,12 @@ import com.osscabinet.ossWallet.domain.service.currency.CurrencyService
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.service.query.DatabaseQueryService
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
+import com.osscabinet.ossWallet.domain.usecase.EntryFormDataUseCase
 import com.osscabinet.ossWallet.test.FakeAccountRepository
 import com.osscabinet.ossWallet.test.FakeCategoryRepository
 import com.osscabinet.ossWallet.test.FakeComputationRepository
 import com.osscabinet.ossWallet.test.FakeSettingsRepository
+import com.osscabinet.ossWallet.test.FakeTagRepository
 import com.osscabinet.ossWallet.test.FakeTemplateRepository
 import com.osscabinet.ossWallet.test.FakeTransactionRepository
 import io.mockk.mockk
@@ -27,7 +29,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -68,6 +69,9 @@ class QuickAddViewModelTest {
         CurrencyService.setFormatConfig(2, CurrencyService.FormattingSystem.WESTERN)
 
         fakeAccounts = FakeAccountRepository(listOf(mockAccount, mockToAccount))
+        val fakeCategories = FakeCategoryRepository()
+        val fakeTemplates = FakeTemplateRepository()
+        val fakeTransactions = FakeTransactionRepository()
 
         val mockQueryService = mockk<DatabaseQueryService>(relaxed = true)
         io.mockk.coEvery {
@@ -76,15 +80,24 @@ class QuickAddViewModelTest {
             )
         } returns Result.success(emptyList())
 
+        val entryFormDataUseCase = EntryFormDataUseCase(
+            accountRepository = fakeAccounts,
+            categoryRepository = fakeCategories,
+            tagRepository = FakeTagRepository(),
+            templateRepository = fakeTemplates,
+            transactionRepository = fakeTransactions
+        )
+
         viewModel = QuickAddViewModel(
             settingsRepository = FakeSettingsRepository(initialProfileId = 1, initialCurrency = "USD"),
             accountRepository = fakeAccounts,
             transactionManager = mockk(relaxed = true),
-            transactionRepository = FakeTransactionRepository(),
+            transactionRepository = fakeTransactions,
             computationRepository = FakeComputationRepository(),
             queryService = mockQueryService,
-            templateRepository = FakeTemplateRepository(),
-            categoryRepository = FakeCategoryRepository()
+            entryFormDataUseCase = entryFormDataUseCase,
+            templateRepository = fakeTemplates,
+            categoryRepository = fakeCategories
         )
     }
 
@@ -227,7 +240,7 @@ class QuickAddViewModelTest {
     }
 
     @Test
-    fun `when isAmountOverridden is true, updating source does not change target and recalculates implied rate`() = runTest {
+    fun `when isRateFixed is true, updating source does not change target and recalculates implied rate`() = runTest {
         backgroundScope.launch { viewModel.state.collect {} }
         awaitState { it.accounts.isNotEmpty() && it.exchangeRates.rates.containsKey("EUR") }
 
@@ -238,7 +251,7 @@ class QuickAddViewModelTest {
 
         // Enable Fixed Mode
         viewModel.toggleAmountOverride()
-        awaitState { it.isAmountOverridden }
+        awaitState { it.isRateFixed }
 
         // 1. Change Source to 200 USD. Target (85 EUR) should remain UNCHANGED.
         viewModel.setAmountFocus(AmountEditingSide.SOURCE)
@@ -269,7 +282,7 @@ class QuickAddViewModelTest {
 
         viewModel.setAmountFocus(AmountEditingSide.TARGET)
         val state = awaitState { it.activeAmountSide == AmountEditingSide.TARGET }
-        assertTrue("Focusing target side should enable amount override", state.isAmountOverridden)
+        assertTrue("Focusing target side should enable amount override", state.isRateFixed)
         assertEquals(0, BigDecimal("85").compareTo(state.amountOverride ?: BigDecimal.ZERO))
     }
 
@@ -287,13 +300,14 @@ class QuickAddViewModelTest {
 
         // Enable
         viewModel.toggleAmountOverride()
-        val stateOn = awaitState { it.isAmountOverridden }
+        val stateOn = awaitState { it.isRateFixed }
         assertEquals(0, BigDecimal("85").compareTo(stateOn.amountOverride ?: BigDecimal.ZERO))
 
-        // Disable
+        // Disable: unlocking immediately refetches the live rate rather than leaving the field
+        // blank, so amountOverride reflects the freshly recalculated target amount.
         viewModel.toggleAmountOverride()
-        val stateOff = awaitState { !it.isAmountOverridden }
-        assertNull(stateOff.amountOverride)
+        val stateOff = awaitState { !it.isRateFixed && it.amountOverride != null }
+        assertEquals(0, BigDecimal("85").compareTo(stateOff.amountOverride ?: BigDecimal.ZERO))
     }
 
     @Test

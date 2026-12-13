@@ -81,7 +81,8 @@ fun Route.templateRoutes(
                     colorHex = req.colorHex,
                     isStarred = req.isStarred,
                     displayOrder = 0,
-                    profileId = profileId
+                    profileId = profileId,
+                    isRateFixed = req.isRateFixed
                 )
                 val newId = templateRepository.insertTemplate(template)
                 call.respond(
@@ -176,7 +177,8 @@ fun Route.templateRoutes(
                     tags = req.tags?.toSet() ?: existing.tags,
                     icon = req.icon ?: existing.icon,
                     colorHex = req.colorHex ?: existing.colorHex,
-                    isStarred = req.isStarred ?: existing.isStarred
+                    isStarred = req.isStarred ?: existing.isStarred,
+                    isRateFixed = req.isRateFixed ?: existing.isRateFixed
                 )
                 templateRepository.updateTemplate(updated)
                 call.respond(ApiResponse(success = true, data = mapOf("updated" to id)))

@@ -5,6 +5,7 @@ import com.osscabinet.ossWallet.data.web.dto.*
 import com.osscabinet.ossWallet.data.web.routes.*
 import com.osscabinet.ossWallet.domain.card.CardComputerRegistry
 import com.osscabinet.ossWallet.domain.repository.*
+import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.service.security.AppLockGate
 import com.osscabinet.ossWallet.domain.usecase.AccountUseCases
@@ -36,6 +37,7 @@ class WebApiRoutes(
     private val cardComputerRegistry: CardComputerRegistry,
     private val templateRepository: TemplateRepository,
     private val transactionManager: TransactionManager,
+    private val plannedPaymentConfirmer: PlannedPaymentConfirmer,
     private val transactionUseCases: TransactionUseCases,
     private val accountUseCases: AccountUseCases,
     private val attachmentRepository: AttachmentRepository,
@@ -161,10 +163,12 @@ class WebApiRoutes(
                 plannedPaymentRoutes(
                     authSessionManager,
                     plannedPaymentRepository,
+                    templateRepository,
                     accountRepository,
                     categoryRepository,
                     settingsRepository,
-                    transactionManager
+                    transactionManager,
+                    plannedPaymentConfirmer
                 )
                 categoryRoutes(
                     authSessionManager,

@@ -25,7 +25,8 @@ import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
 import com.osscabinet.ossWallet.domain.service.query.DatabaseQueryService
 import com.osscabinet.ossWallet.domain.service.management.TransactionEntryService
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
-import com.osscabinet.ossWallet.ui.util.BaseViewModel
+import com.osscabinet.ossWallet.domain.usecase.EntryFormDataUseCase
+import com.osscabinet.ossWallet.ui.util.BaseEntryViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -86,7 +87,7 @@ data class QuickAddState(
     val selectedCurrency: String = "",
     val selectedToCurrency: String = "",
     val amountOverride: BigDecimal? = null,
-    val isAmountOverridden: Boolean = false,
+    val isRateFixed: Boolean = false,
     val activeAmountSide: AmountEditingSide = AmountEditingSide.SOURCE,
     val activeAccountSide: AmountEditingSide = AmountEditingSide.SOURCE,
     val entryMode: EntryMode = EntryMode.EXPENSE,
@@ -136,13 +137,27 @@ class QuickAddViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val transactionManager: TransactionManager,
     private val transactionRepository: TransactionRepository,
-    private val computationRepository: ComputationRepository,
+    computationRepository: ComputationRepository,
     private val queryService: DatabaseQueryService,
+    entryFormDataUseCase: EntryFormDataUseCase,
     templateRepository: TemplateRepository,
     categoryRepository: CategoryRepository,
-) : BaseViewModel(settingsRepository) {
+) : BaseEntryViewModel(entryFormDataUseCase, computationRepository, settingsRepository) {
 
     private val initialType: EntryMode = EntryMode.EXPENSE
+
+    // region BaseEntryViewModel hooks
+
+    override fun getSourceCurrency() = _uiState.value.selectedCurrency
+    override fun getTargetCurrency() = _uiState.value.selectedToCurrency
+    override fun getIsTransfer() = _uiState.value.entryMode == EntryMode.TRANSFER
+    override fun getIsRateFixed() = _uiState.value.isRateFixed
+    override fun getAmountValue() = _uiState.value.amount
+    override fun applyRateUpdate(rate: BigDecimal, targetAmountStr: String) {
+        _uiState.update { it.copy(amountOverride = targetAmountStr.toBigDecimalOrNull()) }
+    }
+
+    // endregion
 
     val templates: StateFlow<List<Template>> = settingsRepository.currentProfileId
         .flatMapLatest { profileId -> templateRepository.getAllTemplates(profileId) }
@@ -457,7 +472,7 @@ class QuickAddViewModel @Inject constructor(
                 s.exchangeRates
             )
         } else BigDecimal.ONE,
-        isRateFixed = s.isAmountOverridden
+        isRateFixed = s.isRateFixed
     )
 
     /**
@@ -473,7 +488,7 @@ class QuickAddViewModel @Inject constructor(
             amountOverride = if (result.destination.amount.isBlank()) null else result.destination.amountValue,
             selectedCategoryId = result.source.categoryId,
             entryMode = result.entryMode,
-            isAmountOverridden = result.isRateFixed
+            isRateFixed = result.isRateFixed
         )
 
     fun onAmountChanged(amount: BigDecimal) {
@@ -501,11 +516,11 @@ class QuickAddViewModel @Inject constructor(
         _uiState.update { s ->
             // If switching to Source, we keep the existing override mode.
             // If switching to Target, we MUST be in manual mode to edit it.
-            val isManual = if (side == AmountEditingSide.TARGET) true else s.isAmountOverridden
+            val isManual = if (side == AmountEditingSide.TARGET) true else s.isRateFixed
 
             s.copy(
                 activeAmountSide = side,
-                isAmountOverridden = isManual,
+                isRateFixed = isManual,
                 amountOverride = if (isManual && s.amountOverride == null) {
                     val rate = TransactionEntryService.getMarketRate(
                         s.selectedCurrency,
@@ -518,11 +533,13 @@ class QuickAddViewModel @Inject constructor(
         }
     }
 
+    // Unlocking immediately refetches the live rate rather than leaving a stale override in place;
+    // locking just freezes whatever is currently shown.
     fun toggleAmountOverride() {
         _uiState.update { s ->
-            val next = !s.isAmountOverridden
+            val next = !s.isRateFixed
             s.copy(
-                isAmountOverridden = next,
+                isRateFixed = next,
                 activeAmountSide = if (!next) AmountEditingSide.SOURCE else s.activeAmountSide,
                 amountOverride = if (next && s.amountOverride == null) {
                     val rate = TransactionEntryService.getMarketRate(
@@ -536,6 +553,7 @@ class QuickAddViewModel @Inject constructor(
                 } else if (!next) null else s.amountOverride
             )
         }
+        recalculateUnlessRateFixed()
     }
 
     fun onSwapAccounts() {
@@ -575,6 +593,7 @@ class QuickAddViewModel @Inject constructor(
                 )
             )
         }
+        recalculateUnlessRateFixed()
     }
 
     fun goToStep(step: Int) {
@@ -599,6 +618,7 @@ class QuickAddViewModel @Inject constructor(
             )
             applyFocusGuard(next)
         }
+        recalculateUnlessRateFixed()
     }
 
     fun setAccountFocus(side: AmountEditingSide) {
@@ -612,15 +632,16 @@ class QuickAddViewModel @Inject constructor(
                     if (s.entryMode == EntryMode.TRANSFER && s.selectedToAccount.isOutside) {
                         currency
                     } else s.selectedToCurrency
-                s.copy(selectedCurrency = currency, selectedToCurrency = nextTo)
+                s.copy(selectedCurrency = currency, selectedToCurrency = nextTo, isRateFixed = false)
             } else {
                 val nextFrom =
                     if (s.entryMode == EntryMode.TRANSFER && s.selectedAccount.isOutside) {
                         currency
                     } else s.selectedCurrency
-                s.copy(selectedToCurrency = currency, selectedCurrency = nextFrom)
+                s.copy(selectedToCurrency = currency, selectedCurrency = nextFrom, isRateFixed = false)
             }
         }
+        recalculateExchangeRate()
     }
 
     fun toggleTransactionType() {
@@ -697,6 +718,7 @@ class QuickAddViewModel @Inject constructor(
                 )
             )
         }
+        if (_uiState.value.entryMode == EntryMode.TRANSFER) recalculateExchangeRate()
     }
 
     private fun applyFocusGuard(s: QuickAddState): QuickAddState {
@@ -724,6 +746,7 @@ class QuickAddViewModel @Inject constructor(
             if (accountId.isBlank() || accountId == Account.OUTSIDE_WALLET.id) AccountRef.Outside else AccountRef.Wallet(
                 accountId
             )
+        val previousCurrencies = _uiState.value.selectedCurrency to _uiState.value.selectedToCurrency
         _uiState.update { s ->
             val next = if (isFrom) {
                 val fallbackCurrency =
@@ -774,8 +797,13 @@ class QuickAddViewModel @Inject constructor(
                     selectedCurrency = finalFromCurrency
                 )
             }
-            applyFocusGuard(next)
+            applyFocusGuard(
+                if (next.selectedCurrency != previousCurrencies.first || next.selectedToCurrency != previousCurrencies.second) {
+                    next.copy(isRateFixed = false)
+                } else next
+            )
         }
+        recalculateUnlessRateFixed()
     }
 
     fun saveTransaction(onSuccess: () -> Unit) {

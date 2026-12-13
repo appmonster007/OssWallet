@@ -88,7 +88,8 @@ internal fun PlannedPayment.toDto(
         recurrenceDescription = PlannedPaymentService.formatRecurrenceHuman(schedule.recurrenceRule),
         status = status.name,
         isOverdue = isOverdue,
-        autoConfirm = autoConfirm
+        autoConfirm = autoConfirm,
+        isRateFixed = isRateFixed
     )
 }
 
@@ -610,7 +611,8 @@ internal fun Template.toTemplateDto() = TemplateDto(
     icon = icon,
     colorHex = colorHex,
     isStarred = isStarred,
-    displayOrder = displayOrder
+    displayOrder = displayOrder,
+    isRateFixed = isRateFixed
 )
 
 internal fun CardType.toDefaultCardConfig(): CardConfig {

@@ -18,6 +18,7 @@ import com.osscabinet.ossWallet.domain.repository.SettingsRepository
 import com.osscabinet.ossWallet.domain.repository.TagRepository
 import com.osscabinet.ossWallet.domain.repository.TemplateRepository
 import com.osscabinet.ossWallet.domain.model.settings.DashboardCardsConfig
+import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.usecase.TransactionUseCases
 import com.osscabinet.ossWallet.ui.navigation.DashboardViewContext
@@ -56,6 +57,7 @@ class DashboardViewModelTest {
     private lateinit var filterRepository: FilterRepository
     private lateinit var profileRepository: ProfileRepository
     private lateinit var cardCacheDao: CardCacheDao
+    private lateinit var plannedPaymentConfirmer: PlannedPaymentConfirmer
 
     private lateinit var viewModel: DashboardViewModel
 
@@ -114,6 +116,7 @@ class DashboardViewModelTest {
         every { profileRepository.getAllProfiles() } returns flowOf(emptyList())
 
         cardCacheDao = mockk(relaxed = true)
+        plannedPaymentConfirmer = mockk(relaxed = true)
 
         viewModel = DashboardViewModel(
             accountRepository = accountRepository,
@@ -137,6 +140,7 @@ class DashboardViewModelTest {
                 json = Json { ignoreUnknownKeys = true }
             ),
             dispatchers = TestDispatcherProvider(mainDispatcherRule.testDispatcher),
+            plannedPaymentConfirmer = plannedPaymentConfirmer,
         )
     }
 

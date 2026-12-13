@@ -14,6 +14,10 @@ data class Template(
     val targetAccountId: String? = null,
     val targetCurrency: String? = null,
     val transferRate: BigDecimal = BigDecimal.ONE,
+    // When true, [transferRate] is reused verbatim wherever this template generates a transaction
+    // (manual apply, or a linked PlannedPayment occurrence); when false, the live market rate is
+    // fetched at that time instead.
+    val isRateFixed: Boolean = false,
     val note: String? = null,
     val payee: String? = null,
     val location: String? = null,

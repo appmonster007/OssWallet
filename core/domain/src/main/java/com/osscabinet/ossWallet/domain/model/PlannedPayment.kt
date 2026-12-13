@@ -121,6 +121,8 @@ data class PlannedPayment(
     val targetCurrency: String? = null,
     @Serializable(with = BigDecimalSerializer::class)
     val transferRate: BigDecimal = BigDecimal.ONE,
+    // Mirrors the linked Template's isRateFixed; see [Template.isRateFixed].
+    val isRateFixed: Boolean = false,
     val note: String? = null,
     val payee: String? = null,
     val location: String? = null,

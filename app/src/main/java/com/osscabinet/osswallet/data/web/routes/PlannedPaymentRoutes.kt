@@ -13,6 +13,9 @@ import com.osscabinet.ossWallet.domain.repository.AccountRepository
 import com.osscabinet.ossWallet.domain.repository.CategoryRepository
 import com.osscabinet.ossWallet.domain.repository.PlannedPaymentRepository
 import com.osscabinet.ossWallet.domain.repository.SettingsRepository
+import com.osscabinet.ossWallet.domain.repository.TemplateRepository
+import com.osscabinet.ossWallet.domain.service.management.ConfirmResult
+import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer
 import com.osscabinet.ossWallet.domain.service.management.PlannedPaymentService
 import com.osscabinet.ossWallet.domain.service.management.TransactionEntryService
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
@@ -26,10 +29,12 @@ import java.math.BigDecimal
 fun Route.plannedPaymentRoutes(
     authSessionManager: AuthSessionManager,
     plannedPaymentRepository: PlannedPaymentRepository,
+    templateRepository: TemplateRepository,
     accountRepository: AccountRepository,
     categoryRepository: CategoryRepository,
     settingsRepository: SettingsRepository,
-    transactionManager: TransactionManager
+    transactionManager: TransactionManager,
+    plannedPaymentConfirmer: PlannedPaymentConfirmer
 ) {
     route("/planned-payments") {
         get {
@@ -138,41 +143,65 @@ fun Route.plannedPaymentRoutes(
                     endDate = req.endDate,
                     nextDueDate = req.startDate
                 )
+                val entryMode = EntryMode.entries.find {
+                    it.name.equals(req.transactionType, ignoreCase = true)
+                } ?: EntryMode.EXPENSE
+                val transactionStatus = TransactionStatus.entries.find {
+                    it.name.equals(req.transactionStatus, ignoreCase = true)
+                } ?: TransactionStatus.CLEARED
+                val paymentMethod = req.paymentMethod?.let { m ->
+                    PaymentMethod.entries.find { it.name.equals(m, ignoreCase = true) }
+                }
+
+                // Every PlannedPayment is backed by a Template (PlannedPaymentMapper.toEntity()
+                // requires a non-null templateId) — create it first, same as the app's own entry flow.
+                val templateId = templateRepository.insertTemplate(
+                    Template(
+                        name = req.name,
+                        amount = BigDecimal.valueOf(req.amount),
+                        currency = req.currency,
+                        entryMode = entryMode,
+                        categoryId = req.categoryId,
+                        accountId = req.accountId,
+                        targetAccountId = req.targetAccountId,
+                        targetCurrency = req.targetCurrency,
+                        transferRate = BigDecimal.valueOf(req.transferRate),
+                        isRateFixed = req.isRateFixed,
+                        note = req.note,
+                        payee = req.payee,
+                        location = req.location,
+                        gpsLocation = req.gpsLocation,
+                        warrantyExpiration = req.warrantyExpiration,
+                        transactionStatus = transactionStatus,
+                        paymentMethod = paymentMethod,
+                        tags = req.tags.toSet(),
+                        profileId = profileId
+                    )
+                )
+
                 val payment = PlannedPayment(
                     name = req.name,
                     amount = BigDecimal.valueOf(req.amount),
                     currency = req.currency,
-                    entryMode = EntryMode.entries.find {
-                        it.name.equals(
-                            req.transactionType,
-                            ignoreCase = true
-                        )
-                    }
-                        ?: EntryMode.EXPENSE,
+                    entryMode = entryMode,
                     categoryId = req.categoryId,
                     accountId = req.accountId,
                     targetAccountId = req.targetAccountId,
                     targetCurrency = req.targetCurrency,
                     transferRate = BigDecimal.valueOf(req.transferRate),
+                    isRateFixed = req.isRateFixed,
                     note = req.note,
                     payee = req.payee,
                     location = req.location,
                     gpsLocation = req.gpsLocation,
                     warrantyExpiration = req.warrantyExpiration,
-                    transactionStatus = TransactionStatus.entries.find {
-                        it.name.equals(
-                            req.transactionStatus,
-                            ignoreCase = true
-                        )
-                    }
-                        ?: TransactionStatus.CLEARED,
-                    paymentMethod = req.paymentMethod?.let { m ->
-                        PaymentMethod.entries.find { it.name.equals(m, ignoreCase = true) }
-                    },
+                    transactionStatus = transactionStatus,
+                    paymentMethod = paymentMethod,
                     tags = req.tags.toSet(),
                     schedule = schedule,
                     autoConfirm = req.autoConfirm,
-                    profileId = profileId
+                    profileId = profileId,
+                    templateId = templateId
                 )
                 val newId = plannedPaymentRepository.insert(payment)
                 call.respond(
@@ -227,45 +256,26 @@ fun Route.plannedPaymentRoutes(
                     )
                 val now = System.currentTimeMillis()
 
-                val request = TransactionRequest(
-                    name = payment.name,
-                    amount = TransactionEntryService.getMagnitude(payment.amount),
-                    entryMode = payment.entryMode,
-                    accountId = payment.accountId.takeIf { !it.isNullOrBlank() } ?: return@post call.respond(
-                        HttpStatusCode.BadRequest,
+                when (val result = plannedPaymentConfirmer.confirm(payment, now, profileId)) {
+                    is ConfirmResult.Confirmed -> call.respond(
+                        ApiResponse(success = true, data = mapOf("confirmed" to id))
+                    )
+
+                    is ConfirmResult.AlreadyHandled -> call.respond(
+                        HttpStatusCode.Conflict,
+                        ApiResponse<Unit>(success = false, error = "Already confirmed for this date")
+                    )
+
+                    is ConfirmResult.NeedsReview -> call.respond(
+                        HttpStatusCode.UnprocessableEntity,
                         ApiResponse<Unit>(success = false, error = "Account not set on payment")
-                    ),
-                    currency = payment.currency,
-                    categoryId = payment.categoryId,
-                    tags = payment.tags,
-                    paymentMethod = payment.paymentMethod ?: PaymentMethod.CASH,
-                    timestamp = now,
-                    payee = payment.payee ?: "",
-                    note = payment.note ?: "",
-                    targetAccountId = payment.targetAccountId,
-                    targetCurrency = payment.targetCurrency,
-                    transferRate = payment.transferRate,
-                    sourcePlannedPaymentId = payment.id,
-                    status = payment.transactionStatus
-                )
+                    )
 
-                transactionManager.handleSaveTransaction(
-                    existingTransaction = null,
-                    request = request,
-                    profileId = profileId,
-                    sourcePlannedPaymentId = id,
-                    scheduledDate = now
-                )
-
-                // Advance next due date
-                val nextDue = PlannedPaymentService.calculateNextDueDate(payment, now)
-                val updatedPayment = if (nextDue != null) {
-                    payment.copy(schedule = payment.schedule.copy(nextDueDate = nextDue))
-                } else {
-                    payment.copy(status = PlannedPaymentStatus.COMPLETED)
+                    ConfirmResult.NotFound -> call.respond(
+                        HttpStatusCode.NotFound,
+                        ApiResponse<Unit>(success = false, error = "Payment not found")
+                    )
                 }
-                plannedPaymentRepository.update(updatedPayment)
-                call.respond(ApiResponse(success = true, data = mapOf("confirmed" to id)))
             } catch (e: Exception) {
                 call.respond(
                     HttpStatusCode.InternalServerError,
@@ -483,6 +493,7 @@ fun Route.plannedPaymentRoutes(
                     targetCurrency = req.targetCurrency ?: existing.targetCurrency,
                     transferRate = req.transferRate?.let { BigDecimal.valueOf(it) }
                         ?: existing.transferRate,
+                    isRateFixed = req.isRateFixed ?: existing.isRateFixed,
                     note = req.note ?: existing.note,
                     payee = req.payee ?: existing.payee,
                     location = req.location ?: existing.location,
@@ -504,6 +515,38 @@ fun Route.plannedPaymentRoutes(
                     schedule = schedule,
                     autoConfirm = req.autoConfirm ?: existing.autoConfirm
                 )
+
+                // Keep the linked Template in sync: PlannedPaymentConfirmer prefers template
+                // fields over payment fields when generating a transaction (see its template?.x
+                // ?: payment.x fallback chain), so updating only the PlannedPayment row here would
+                // otherwise leave confirmation using the stale template values.
+                updated.templateId?.let { templateId ->
+                    templateRepository.getTemplateById(templateId)?.let { template ->
+                        templateRepository.updateTemplate(
+                            template.copy(
+                                name = updated.name,
+                                amount = updated.amount,
+                                currency = updated.currency,
+                                entryMode = updated.entryMode,
+                                categoryId = updated.categoryId,
+                                accountId = updated.accountId,
+                                targetAccountId = updated.targetAccountId,
+                                targetCurrency = updated.targetCurrency,
+                                transferRate = updated.transferRate,
+                                isRateFixed = updated.isRateFixed,
+                                note = updated.note,
+                                payee = updated.payee,
+                                location = updated.location,
+                                gpsLocation = updated.gpsLocation,
+                                warrantyExpiration = updated.warrantyExpiration,
+                                transactionStatus = updated.transactionStatus,
+                                paymentMethod = updated.paymentMethod,
+                                tags = updated.tags
+                            )
+                        )
+                    }
+                }
+
                 plannedPaymentRepository.update(updated)
                 call.respond(ApiResponse(success = true, data = mapOf("updated" to id)))
             } catch (e: Exception) {

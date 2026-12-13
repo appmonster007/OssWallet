@@ -19,6 +19,7 @@ fun PlannedPaymentWithTemplate.toDomain(): PlannedPayment = PlannedPayment(
     targetAccountId = template.targetAccountId,
     targetCurrency = template.targetCurrency,
     transferRate = template.transferRate,
+    isRateFixed = template.isRateFixed,
     note = template.note,
     payee = template.payee,
     location = template.location,

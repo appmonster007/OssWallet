@@ -88,7 +88,7 @@ fun QuickAddAmountStep(
     baseCurrency: String,
     selectedCurrency: String,
     selectedToCurrency: String = "",
-    isAmountOverridden: Boolean = false,
+    isRateFixed: Boolean = false,
     activeAmountSide: AmountEditingSide = AmountEditingSide.SOURCE,
     onCurrencySelected: (String, Boolean) -> Unit,
     onAmountChange: (BigDecimal) -> Unit,
@@ -174,7 +174,7 @@ fun QuickAddAmountStep(
                                 ?: BigDecimal.ZERO),
                             sourceCurrency = selectedCurrency,
                             targetCurrency = selectedToCurrency,
-                            isFixed = isAmountOverridden,
+                            isFixed = isRateFixed,
                             activeSide = activeAmountSide,
                             exchangeRates = exchangeRates
                         )
@@ -191,7 +191,7 @@ fun QuickAddAmountStep(
                         expression = state.displayExpression,
                         sourceAmount = sync.sourceAmount,
                         targetAmount = sync.targetAmount,
-                        isOverriding = isAmountOverridden,
+                        isOverriding = isRateFixed,
                         activeSide = activeAmountSide,
                         onToggleOverriding = onToggleAmountOverride,
                         onSetFocus = onSetAmountFocus,
@@ -1125,7 +1125,7 @@ fun PreviewQuickAddFixedTransferAmountStep() {
             QuickAddAmountStep(
                 amount = BigDecimal("100.00"),
                 amountOverride = BigDecimal("85.50"),
-                isAmountOverridden = true,
+                isRateFixed = true,
                 template = null,
                 category = null,
                 categories = emptyList(),

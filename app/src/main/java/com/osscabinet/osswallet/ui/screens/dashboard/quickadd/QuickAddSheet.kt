@@ -559,7 +559,7 @@ private fun QuickAddSheetContent(
                         QuickAddAmountStep(
                             amount = state.amount,
                             amountOverride = state.amountOverride,
-                            isAmountOverridden = state.isAmountOverridden,
+                            isRateFixed = state.isRateFixed,
                             activeAmountSide = state.activeAmountSide,
                             template = state.selectedTemplate,
                             category = selectedCategory,

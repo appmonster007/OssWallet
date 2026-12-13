@@ -182,6 +182,7 @@ class TemplateEntryViewModel @Inject constructor(
             ),
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
+            isRateFixed = template.isRateFixed,
             note = template.note ?: "",
             payee = template.payee ?: "",
             location = template.location ?: "",
@@ -238,10 +239,11 @@ class TemplateEntryViewModel @Inject constructor(
                     val nextTarget = if (s.isTransfer && s.destination.account.isOutside) event.currency else s.targetCurrency
                     s.copy(
                         source = s.source.copy(currency = event.currency),
-                        destination = s.destination.copy(currency = nextTarget)
+                        destination = s.destination.copy(currency = nextTarget),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is TemplateEntryEvent.SetTargetCurrency -> {
@@ -249,10 +251,11 @@ class TemplateEntryViewModel @Inject constructor(
                     val nextSource = if (s.isTransfer && s.source.account.isOutside) event.currency else s.currency
                     s.copy(
                         destination = s.destination.copy(currency = event.currency),
-                        source = s.source.copy(currency = nextSource)
+                        source = s.source.copy(currency = nextSource),
+                        isRateFixed = false
                     )
                 }
-                recalculateUnlessRateFixed()
+                recalculateExchangeRate()
             }
 
             is TemplateEntryEvent.SetExchangeRate -> _state.update { it.withManualRate(event.rate) }
@@ -384,7 +387,12 @@ class TemplateEntryViewModel @Inject constructor(
                 currentDestination = state.destination,
                 isSplitMode = false // Templates don't support split mode
             )
-            state.copy(entryMode = result.newMode, source = result.source, destination = result.destination)
+            state.copy(
+                entryMode = result.newMode,
+                source = result.source,
+                destination = result.destination,
+                isRateFixed = false
+            )
         }
         if (newMode == EntryMode.TRANSFER) recalculateExchangeRate()
     }
@@ -402,10 +410,6 @@ class TemplateEntryViewModel @Inject constructor(
             )
         }
         recalculateUnlessRateFixed()
-    }
-
-    private fun recalculateUnlessRateFixed() {
-        if (!_state.value.isRateFixed) recalculateExchangeRate()
     }
 
     private fun setLinkedTransactions(ids: List<Long>) {
@@ -463,6 +467,7 @@ class TemplateEntryViewModel @Inject constructor(
                 targetAccountId = request.targetAccountId,
                 targetCurrency = request.targetCurrency,
                 transferRate = request.transferRate,
+                isRateFixed = s.isTransfer && s.isRateFixed,
                 note = request.note.ifBlank { null },
                 payee = request.payee.ifBlank { null },
                 location = s.location.ifBlank { null },

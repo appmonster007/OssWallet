@@ -95,8 +95,3 @@ data class ReorderCardsRequest(
 data class ReorderAccountsRequest(
     val accountIds: List<String> = emptyList()
 )
-
-@Serializable
-data class ReorderCategoriesRequest(
-    val categoryIds: List<Long> = emptyList()
-)

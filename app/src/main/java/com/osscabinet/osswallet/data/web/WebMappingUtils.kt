@@ -3,6 +3,7 @@ package com.osscabinet.ossWallet.data.web
 import com.osscabinet.ossWallet.data.web.dto.*
 import com.osscabinet.ossWallet.domain.card.CardRenderData
 import com.osscabinet.ossWallet.domain.card.CardType
+import com.osscabinet.ossWallet.domain.card.CashFlowTimePoint
 import com.osscabinet.ossWallet.domain.model.*
 import com.osscabinet.ossWallet.domain.model.settings.AccountingPerspective
 import com.osscabinet.ossWallet.domain.model.settings.CardConfig
@@ -115,6 +116,51 @@ internal fun PlannedPaymentSummary.toDto() = PlannedPaymentDto(
     autoConfirm = false
 )
 
+internal fun LoanSummary.toLoanDto() = LoanDto(
+    id = loan.id,
+    name = loan.name,
+    loanType = loan.loanType.name,
+    currency = loan.currency,
+    principalAmount = loan.principalAmount.toDouble(),
+    totalPaid = totalPaid.toDouble(),
+    remainingBalance = remainingBalance.toDouble(),
+    interestAccrued = interestAccrued.toDouble(),
+    status = loan.status.name,
+    lenderOrBorrowerName = loan.lenderOrBorrowerName,
+    startDate = loan.startDate,
+    expectedSettlementDate = loan.expectedSettlementDate,
+    interestRate = loan.interestRate?.toDouble(),
+    linkedAccountId = loan.linkedAccountId
+)
+
+internal fun AccountingPerspective.toWireName(): String = when (this) {
+    is AccountingPerspective.Accounting -> "Accounting"
+    is AccountingPerspective.CashFlow -> "CashFlow"
+}
+
+internal fun Int.toHexColor(): String = "#${(this and 0xFFFFFF).toString(16).padStart(6, '0')}"
+
+internal fun List<CashFlowTimePoint>.toCashFlowPointDtoList(): List<CashFlowPointDto> =
+    map { p -> CashFlowPointDto(label = p.label, epochMillis = p.epochMillis, metrics = p.metrics.toDto()) }
+
+internal fun List<CategoryTreeMetrics>.sumByMetric(metric: ChartMetric): Double = sumOf {
+    when (metric) {
+        ChartMetric.INCOME -> it.metrics.income.toDouble()
+        ChartMetric.EXPENSE -> it.metrics.expense.abs().toDouble()
+        ChartMetric.INFLOW -> it.metrics.inflow.toDouble()
+        ChartMetric.OUTFLOW -> it.metrics.outflow.abs().toDouble()
+        else -> it.metrics.netFlow.abs().toDouble()
+    }
+}
+
+internal fun TimelineRange.toWireTriple(): Triple<String, Long?, Long?> = when (this) {
+    is TimelineRange.AllTime -> Triple("ALL_TIME", null, null)
+    is TimelineRange.CustomRange -> Triple("CUSTOM", start, end)
+    is TimelineRange.ThisPeriod -> Triple(period.name, null, null)
+    is TimelineRange.LastPeriod -> Triple(period.name, null, null)
+    is TimelineRange.Periodic -> Triple("PERIODIC", startDate, null)
+}
+
 internal fun Category.toDto(): CategoryDto = CategoryDto(
     id = id,
     name = name,
@@ -126,13 +172,7 @@ internal fun Category.toDto(): CategoryDto = CategoryDto(
 )
 
 internal fun TransactionFilter.toFilterSummaryDto(): FilterSummaryDto {
-    val (timelineType, dateFrom, dateTo) = when (val tl = timelineRange) {
-        is TimelineRange.AllTime -> Triple("ALL_TIME", null, null)
-        is TimelineRange.CustomRange -> Triple("CUSTOM", tl.start, tl.end)
-        is TimelineRange.ThisPeriod -> Triple(tl.period.name, null, null)
-        is TimelineRange.LastPeriod -> Triple(tl.period.name, null, null)
-        is TimelineRange.Periodic -> Triple("PERIODIC", tl.startDate, null)
-    }
+    val (timelineType, dateFrom, dateTo) = timelineRange.toWireTriple()
     return FilterSummaryDto(
         timelineType = timelineType, dateFrom = dateFrom, dateTo = dateTo,
         accountIds = accountIds.orEmpty().toList(),
@@ -183,7 +223,7 @@ internal fun CategoryTreeMetrics.toCategoryBreakdownDto(total: Double, metric: C
         amount = if (amountVal.isFinite()) amountVal else 0.0,
         percentage = percentageVal,
         transactionCount = 0,
-        colorHex = "#${(colorHex and 0xFFFFFF).toString(16).padStart(6, '0')}",
+        colorHex = colorHex.toHexColor(),
         subcategories = subcategoryData.map { it.toCategoryBreakdownDto(total, metric) }
     )
 }
@@ -201,22 +241,14 @@ internal fun CardRenderData.toPayloadDto(
         previous = previousPeriodMetrics?.cashFlow?.metricsInBase?.toDto(),
         currency = this.currency,
         fontSize = config.fontSize,
-        perspective = when {
-            config.perspective is AccountingPerspective.Accounting -> "Accounting"
-            config.perspective is AccountingPerspective.CashFlow -> "CashFlow"
-            else -> "Accounting"
-        },
+        perspective = config.perspective.toWireName(),
         showComparison = config.showComparison
     )
 
     is CardRenderData.CashFlow -> CardPayloadDto.CashFlow(
         metrics = result.metricsInBase.toDto(),
         currency = this.currency,
-        perspective = when {
-            config.perspective is AccountingPerspective.Accounting -> "Accounting"
-            config.perspective is AccountingPerspective.CashFlow -> "CashFlow"
-            else -> "Accounting"
-        },
+        perspective = config.perspective.toWireName(),
         showNetColumn = config.showNetColumn,
         showBaseConversion = config.showBaseConversion,
         breakdown = result.breakdown.map { item ->
@@ -257,11 +289,7 @@ internal fun CardRenderData.toPayloadDto(
         layout = config.layout,
         gridColumns = config.gridColumns,
         showAddAccountCard = config.showAddAccountCard,
-        perspective = when {
-            config.perspective is AccountingPerspective.Accounting -> "Accounting"
-            config.perspective is AccountingPerspective.CashFlow -> "CashFlow"
-            else -> "Accounting"
-        },
+        perspective = config.perspective.toWireName(),
         excludeInternalTransfers = config.excludeInternalTransfers
     )
 
@@ -294,21 +322,7 @@ internal fun CardRenderData.toPayloadDto(
     )
 
     is CardRenderData.Loans -> CardPayloadDto.Loans(
-        items = items.map { summary ->
-            LoanDto(
-                id = summary.loan.id, name = summary.loan.name,
-                loanType = summary.loan.loanType.name,
-                currency = summary.loan.currency,
-                principalAmount = summary.loan.principalAmount.toDouble(),
-                totalPaid = summary.totalPaid.toDouble(),
-                remainingBalance = summary.remainingBalance.toDouble(),
-                interestAccrued = summary.interestAccrued.toDouble(),
-                status = summary.loan.status.name,
-                lenderOrBorrowerName = summary.loan.lenderOrBorrowerName,
-                startDate = summary.loan.startDate,
-                expectedSettlementDate = summary.loan.expectedSettlementDate
-            )
-        },
+        items = items.map { it.toLoanDto() },
         showType = config.showType,
         maxItems = config.maxItems,
         sortBy = config.sortBy.name
@@ -359,15 +373,7 @@ internal fun CardRenderData.toPayloadDto(
 
     is CardRenderData.CategoryPieChart -> {
         val metric = config.selectedMetric
-        val total = items.sumOf {
-            when (metric) {
-                ChartMetric.INCOME -> it.metrics.income.toDouble()
-                ChartMetric.EXPENSE -> it.metrics.expense.abs().toDouble()
-                ChartMetric.INFLOW -> it.metrics.inflow.toDouble()
-                ChartMetric.OUTFLOW -> it.metrics.outflow.abs().toDouble()
-                else -> it.metrics.netFlow.abs().toDouble()
-            }
-        }
+        val total = items.sumByMetric(metric)
         CardPayloadDto.CategoryBreakdown(
             items = items.map { it.toCategoryBreakdownDto(total, metric) },
             displayCurrency = currency
@@ -376,15 +382,7 @@ internal fun CardRenderData.toPayloadDto(
 
     is CardRenderData.CategoryTreemap -> {
         val metric = config.selectedMetric
-        val total = items.sumOf {
-            when (metric) {
-                ChartMetric.INCOME -> it.metrics.income.toDouble()
-                ChartMetric.EXPENSE -> it.metrics.expense.abs().toDouble()
-                ChartMetric.INFLOW -> it.metrics.inflow.toDouble()
-                ChartMetric.OUTFLOW -> it.metrics.outflow.abs().toDouble()
-                else -> it.metrics.netFlow.abs().toDouble()
-            }
-        }
+        val total = items.sumByMetric(metric)
         CardPayloadDto.CategoryBreakdown(
             items = items.map { it.toCategoryBreakdownDto(total, metric) },
             displayCurrency = currency
@@ -392,27 +390,9 @@ internal fun CardRenderData.toPayloadDto(
     }
 
     is CardRenderData.CashFlowComparison -> CardPayloadDto.CashFlowComparison(
-        current = currentSeries.points.map { p ->
-            CashFlowPointDto(
-                label = p.label,
-                epochMillis = p.epochMillis,
-                metrics = p.metrics.toDto()
-            )
-        },
-        previous = previousSeries.points.map { p ->
-            CashFlowPointDto(
-                label = p.label,
-                epochMillis = p.epochMillis,
-                metrics = p.metrics.toDto()
-            )
-        },
-        lastYear = lastYearSeries.points.map { p ->
-            CashFlowPointDto(
-                label = p.label,
-                epochMillis = p.epochMillis,
-                metrics = p.metrics.toDto()
-            )
-        },
+        current = currentSeries.points.toCashFlowPointDtoList(),
+        previous = previousSeries.points.toCashFlowPointDtoList(),
+        lastYear = lastYearSeries.points.toCashFlowPointDtoList(),
         granularity = granularity.name,
         baseCurrency = this.currency,
         isCumulative = config.isCumulative,
@@ -424,13 +404,7 @@ internal fun CardRenderData.toPayloadDto(
     )
 
     is CardRenderData.IncomeExpenseBar -> CardPayloadDto.IncomeExpenseBar(
-        buckets = buckets.map { p ->
-            CashFlowPointDto(
-                label = p.label,
-                epochMillis = p.epochMillis,
-                metrics = p.metrics.toDto()
-            )
-        },
+        buckets = buckets.toCashFlowPointDtoList(),
         granularity = granularity.name,
         baseCurrency = this.currency,
         todayBucketIndex = todayBucketIndex,
@@ -466,7 +440,7 @@ internal fun CardRenderData.toPayloadDto(
                 amount = summary.totalAmount.toDouble(),
                 percentage = 0.0,
                 transactionCount = 0,
-                colorHex = "#${(summary.colorHex and 0xFFFFFF).toString(16).padStart(6, '0')}"
+                colorHex = summary.colorHex.toHexColor()
             )
         }
     )
@@ -476,7 +450,7 @@ internal fun CardRenderData.toPayloadDto(
             CardPayloadDto.TagSetDto(
                 tagName = s.tagName, totalAmount = s.totalAmount.toDouble(),
                 metrics = s.metrics.toDto(),
-                colorHex = if (s.colorHex != -1) "#${(s.colorHex and 0xFFFFFF).toString(16).padStart(6, '0')}" else null
+                colorHex = if (s.colorHex != -1) s.colorHex.toHexColor() else null
             )
         },
         intersections = intersections.map { i ->
@@ -504,11 +478,7 @@ internal fun CardRenderData.toPayloadDto(
         distribution = summary.currencyBalances.mapValues { it.value.toDouble() },
         showCurrencyBadges = config.showCurrencyBadges,
         showComparison = config.showComparison,
-        perspective = when {
-            config.perspective is AccountingPerspective.Accounting -> "Accounting"
-            config.perspective is AccountingPerspective.CashFlow -> "CashFlow"
-            else -> "Accounting"
-        }
+        perspective = config.perspective.toWireName()
     )
 
     is CardRenderData.Error -> null
@@ -516,13 +486,7 @@ internal fun CardRenderData.toPayloadDto(
 
 internal fun Filter.toDto(): FilterDto {
     val tf = this.filter
-    val (timelineType, dateFrom, dateTo) = when (val tl = tf.timelineRange) {
-        is TimelineRange.AllTime -> Triple("ALL_TIME", null, null)
-        is TimelineRange.CustomRange -> Triple("CUSTOM", tl.start, tl.end)
-        is TimelineRange.ThisPeriod -> Triple(tl.period.name, null, null)
-        is TimelineRange.LastPeriod -> Triple(tl.period.name, null, null)
-        is TimelineRange.Periodic -> Triple("PERIODIC", tl.startDate, null)
-    }
+    val (timelineType, dateFrom, dateTo) = tf.timelineRange.toWireTriple()
     return FilterDto(
         id = id, name = name,
         timelineType = timelineType, dateFrom = dateFrom, dateTo = dateTo,
@@ -555,8 +519,15 @@ private fun validateRegexOrThrow(pattern: String, fieldName: String) {
     }
 }
 
-internal fun CreateFilterRequest.toTransactionFilter(): TransactionFilter {
-    val timelineRange = when (timelineType.uppercase()) {
+/**
+ * Shared by [CreateFilterRequest.toTransactionFilter] and [CardFilterUpdateDto.toDomain] so the
+ * two wire->domain mappers can't drift apart on which TimelineRange cases they support (they
+ * previously had - one was missing HALF_YEAR/LAST_7_DAYS/LAST_30_DAYS/LAST_6_MONTHS/LAST_1_YEAR).
+ * Does not yet cover BIWEEKLY/LAST_24H/LAST_12_WEEKS/LAST_5_YEARS - neither prior function did
+ * either, and no wire format for them exists yet; add a case here if one is introduced.
+ */
+private fun String?.toTimelineRange(dateFrom: Long?, dateTo: Long?, excludeFuture: Boolean): TimelineRange =
+    when (this?.uppercase()) {
         "ALL_TIME" -> TimelineRange.AllTime(excludeFuture = excludeFuture)
         "CUSTOM" -> TimelineRange.CustomRange(start = dateFrom, end = dateTo, excludeFuture = excludeFuture)
         "MONTH" -> TimelineRange.ThisPeriod(ThisPeriodType.MONTH, excludeFuture = excludeFuture)
@@ -564,8 +535,16 @@ internal fun CreateFilterRequest.toTransactionFilter(): TransactionFilter {
         "WEEK" -> TimelineRange.ThisPeriod(ThisPeriodType.WEEK, excludeFuture = excludeFuture)
         "TODAY" -> TimelineRange.ThisPeriod(ThisPeriodType.TODAY, excludeFuture = excludeFuture)
         "QUARTER" -> TimelineRange.ThisPeriod(ThisPeriodType.QUARTER, excludeFuture = excludeFuture)
+        "HALF_YEAR" -> TimelineRange.ThisPeriod(ThisPeriodType.HALF_YEAR, excludeFuture = excludeFuture)
+        "LAST_7_DAYS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_7_DAYS, excludeFuture = excludeFuture)
+        "LAST_30_DAYS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_30_DAYS, excludeFuture = excludeFuture)
+        "LAST_6_MONTHS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_6_MONTHS, excludeFuture = excludeFuture)
+        "LAST_1_YEAR" -> TimelineRange.LastPeriod(LastPeriodType.LAST_1_YEAR, excludeFuture = excludeFuture)
         else -> TimelineRange.AllTime(excludeFuture = excludeFuture)
     }
+
+internal fun CreateFilterRequest.toTransactionFilter(): TransactionFilter {
+    val timelineRange = timelineType.toTimelineRange(dateFrom, dateTo, excludeFuture)
     if (isNoteRegex && !queryNote.isNullOrEmpty()) validateRegexOrThrow(queryNote, "note")
     if (isPayeeRegex && !queryPayee.isNullOrEmpty()) validateRegexOrThrow(queryPayee, "payee")
 
@@ -704,21 +683,7 @@ internal fun CardConfig.withExtraSettings(update: CardSettingsUpdateDto): CardCo
 }
 
 internal fun CardFilterUpdateDto.toDomain(): TransactionFilter {
-    val timelineRange = when (timelineType?.uppercase()) {
-        "ALL_TIME" -> TimelineRange.AllTime(excludeFuture = excludeFuture)
-        "CUSTOM" -> TimelineRange.CustomRange(start = dateFrom, end = dateTo, excludeFuture = excludeFuture)
-        "MONTH" -> TimelineRange.ThisPeriod(ThisPeriodType.MONTH, excludeFuture = excludeFuture)
-        "YEAR" -> TimelineRange.ThisPeriod(ThisPeriodType.YEAR, excludeFuture = excludeFuture)
-        "WEEK" -> TimelineRange.ThisPeriod(ThisPeriodType.WEEK, excludeFuture = excludeFuture)
-        "TODAY" -> TimelineRange.ThisPeriod(ThisPeriodType.TODAY, excludeFuture = excludeFuture)
-        "QUARTER" -> TimelineRange.ThisPeriod(ThisPeriodType.QUARTER, excludeFuture = excludeFuture)
-        "HALF_YEAR" -> TimelineRange.ThisPeriod(ThisPeriodType.HALF_YEAR, excludeFuture = excludeFuture)
-        "LAST_7_DAYS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_7_DAYS, excludeFuture = excludeFuture)
-        "LAST_30_DAYS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_30_DAYS, excludeFuture = excludeFuture)
-        "LAST_6_MONTHS" -> TimelineRange.LastPeriod(LastPeriodType.LAST_6_MONTHS, excludeFuture = excludeFuture)
-        "LAST_1_YEAR" -> TimelineRange.LastPeriod(LastPeriodType.LAST_1_YEAR, excludeFuture = excludeFuture)
-        else -> TimelineRange.AllTime(excludeFuture = excludeFuture)
-    }
+    val timelineRange = timelineType.toTimelineRange(dateFrom, dateTo, excludeFuture)
     return TransactionFilter(
         timelineRange = timelineRange,
         queryNote = queryNote,

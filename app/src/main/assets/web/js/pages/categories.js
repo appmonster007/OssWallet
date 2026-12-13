@@ -41,14 +41,10 @@ async function renderCategories(searchQuery) {
       return;
     }
 
-    visibleRoots.forEach((root, idx) => {
+    visibleRoots.forEach((root) => {
       const rootColor = resolveColor(root.colorHex);
       const subs = children.filter(c => c.parentId === root.id && (!q || c.name.toLowerCase().includes(q) || root.name.toLowerCase().includes(q)));
       const collapseId = `cat-grp-${root.id}`;
-      const upBtn   = idx > 0
-        ? `<button class="btn-icon" title="Move up" onclick="event.stopPropagation();moveCategoryUp(${root.id})" style="font-size:0.8rem;margin-right:2px">↑</button>` : '';
-      const downBtn = idx < visibleRoots.length - 1
-        ? `<button class="btn-icon" title="Move down" onclick="event.stopPropagation();moveCategoryDown(${root.id})" style="font-size:0.8rem;margin-right:2px">↓</button>` : '';
       const deleteBtn = !root.isDefault
         ? `<button class="btn-icon" title="Delete" onclick="event.stopPropagation();deleteCategory('${esc(root.id)}','${esc(root.name)}')">✕</button>` : '';
 
@@ -58,7 +54,6 @@ async function renderCategories(searchQuery) {
           <span style="flex:1;font-weight:600;font-size:0.95rem">${esc(root.name)}</span>
           ${root.nature ? `<span class="badge ${natureCls(root.nature)}">${esc(root.nature)}</span>` : ''}
           <span style="font-size:0.78rem;color:var(--text-muted);margin-right:4px">${subs.length} sub</span>
-          ${upBtn}${downBtn}
           <button class="btn-icon" title="Edit" onclick="event.stopPropagation();openEditCategory('${esc(root.id)}')">Edit</button>
           ${deleteBtn}
           <span class="cat-chevron" id="${collapseId}-chev" style="font-size:0.75rem;color:var(--text-muted);transition:transform 0.2s">▾</span>
@@ -112,32 +107,6 @@ window.toggleCatGroup = function (id) {
   if (chev) chev.style.transform = hidden ? '' : 'rotate(-90deg)';
 };
 
-window.moveCategoryUp = async function (id) {
-  const parents = cachedCategories.filter(c => !c.parentId);
-  const idx = parents.findIndex(c => c.id === id);
-  if (idx <= 0) return;
-  const reordered = [...parents];
-  [reordered[idx-1], reordered[idx]] = [reordered[idx], reordered[idx-1]];
-  await reorderCategories(reordered.map(c => c.id));
-};
-
-window.moveCategoryDown = async function (id) {
-  const parents = cachedCategories.filter(c => !c.parentId);
-  const idx = parents.findIndex(c => c.id === id);
-  if (idx < 0 || idx >= parents.length - 1) return;
-  const reordered = [...parents];
-  [reordered[idx], reordered[idx+1]] = [reordered[idx+1], reordered[idx]];
-  await reorderCategories(reordered.map(c => c.id));
-};
-
-async function reorderCategories(orderedIds) {
-  try {
-    const res = await apiWrite('PUT', '/api/categories/reorder', { categoryIds: orderedIds });
-    if (res.success) { await warmCache(); renderCategories(); }
-    else { showToast('Failed to reorder categories.', 'error'); }
-  } catch (e) { if (e.message !== 'Session expired') showToast('Error reordering.', 'error'); }
-}
-
 function buildCatColorForm(currentColor) {
   const presets = ['#1976D2','#2e7d32','#c62828','#f57f17','#6a1b9a','#00838f','#ad1457','#4e342e','#f57c00','#1565c0','#7b1fa2','#00695c','#880e4f','#37474f','#1b5e20','#33691e'];
   const btns = presets.map(c =>
@@ -155,8 +124,8 @@ window.openAddCategory = function () {
     ${formField('Parent (optional)', buildSelect('cat-parent',[{value:'',label:'— Top-level —'}].concat(cachedCategories.map(c=>({value:String(c.id),label:c.name}))),'','— Top-level —',true))}
     <div class="form-field"><label data-tip="MUST=essential · NEED=important · WANT=discretionary">Nature</label>${buildSelect('cat-nature',[{value:'NEED',label:'Need'},{value:'MUST',label:'Must'},{value:'WANT',label:'Want'}],'NEED','— Select —',false)}</div>
     <div class="form-field"><label>Type</label><div class="chip-group">
-      <label class="chip-check active"><input type="radio" name="cat-type" value="EXPENSE" checked onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Expense</span></label>
-      <label class="chip-check"><input type="radio" name="cat-type" value="INCOME" onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Income</span></label>
+      <label class="chip-check active"><input type="radio" name="cat-type" value="EXPENSE" checked onchange="toggleChipGroup(this)"><span>Expense</span></label>
+      <label class="chip-check"><input type="radio" name="cat-type" value="INCOME" onchange="toggleChipGroup(this)"><span>Income</span></label>
     </div></div>
     <div class="form-field"><label>Color</label>${buildCatColorForm(currentColor)}</div>`;
   openModal('Add Category', body, submitAddCategory, 'Save Category');
@@ -193,8 +162,8 @@ window.openEditCategory = function (id) {
     ${formField('Parent (optional)', buildSelect('cat-parent',[{value:'',label:'— Top-level —'}].concat(cachedCategories.filter(c=>c.id!==catId&&c.parentId!==catId).map(c=>({value:String(c.id),label:c.name}))),cat.parentId?String(cat.parentId):'','— Top-level —',true))}
     <div class="form-field"><label data-tip="MUST=essential · NEED=important · WANT=discretionary">Nature</label>${buildSelect('cat-nature',[{value:'NEED',label:'Need'},{value:'MUST',label:'Must'},{value:'WANT',label:'Want'}],cat.nature||'NEED','— Select —',false)}</div>
     <div class="form-field"><label>Type</label><div class="chip-group">
-      <label class="chip-check ${editType==='EXPENSE'?'active':''}"><input type="radio" name="cat-type" value="EXPENSE" ${editType==='EXPENSE'?'checked':''} onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Expense</span></label>
-      <label class="chip-check ${editType==='INCOME'?'active':''}"><input type="radio" name="cat-type" value="INCOME" ${editType==='INCOME'?'checked':''} onchange="this.closest('.chip-group').querySelectorAll('.chip-check').forEach(l=>l.classList.remove('active'));this.closest('label').classList.add('active')"><span>Income</span></label>
+      <label class="chip-check ${editType==='EXPENSE'?'active':''}"><input type="radio" name="cat-type" value="EXPENSE" ${editType==='EXPENSE'?'checked':''} onchange="toggleChipGroup(this)"><span>Expense</span></label>
+      <label class="chip-check ${editType==='INCOME'?'active':''}"><input type="radio" name="cat-type" value="INCOME" ${editType==='INCOME'?'checked':''} onchange="toggleChipGroup(this)"><span>Income</span></label>
     </div></div>
     <div class="form-field"><label>Color</label>${buildCatColorForm(currentColor)}</div>`;
   openModal(`Edit — ${esc(cat.name)}`, body, async () => {

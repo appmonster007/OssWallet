@@ -8,9 +8,9 @@ import com.osscabinet.ossWallet.domain.repository.SharedWalletRepository
 import com.osscabinet.ossWallet.domain.repository.TransactionRepository
 import com.osscabinet.ossWallet.domain.service.currency.CurrencyService
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
+import com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline
 import com.osscabinet.ossWallet.domain.service.ledger.LedgerService
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
 
 class TransactionUseCases(
     private val repository: TransactionRepository,
@@ -57,9 +57,8 @@ class TransactionUseCases(
         profileId: Int,
         filter: TransactionFilter,
         windowStart: Long
-    ): com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline =
-        repository.getLedgerBaseline(profileId, filter, windowStart)
-            .getOrDefault(com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline.EMPTY)
+    ): LedgerBaseline =
+        repository.getLedgerBaseline(profileId, filter, windowStart).getOrDefault(LedgerBaseline.EMPTY)
 
     // endregion
 
@@ -111,13 +110,13 @@ class TransactionUseCases(
         days: Int = 7,
         excludeFuture: Boolean = true,
         includeArchived: Boolean = false,
-        startingBalances: Map<String, BigDecimal>
+        baseline: LedgerBaseline = LedgerBaseline.EMPTY
     ): List<TransactionWithBalance> {
         val now = System.currentTimeMillis()
         val candidates = if (excludeFuture) allTransactions.filter { it.timestamp <= now } else allTransactions
         val activeAccountIds = accounts.filterNot { it.isArchived }.map { it.id }.toSet()
 
-        val withBalances = withRunningBalances(candidates, accounts, exchangeRates, precision, startingBalances)
+        val withBalances = withRunningBalances(candidates, accounts, exchangeRates, precision, baseline)
             .filter { includeArchived || it.transaction.accountId in activeAccountIds }
             .sortedByDescending { it.transaction.timestamp }
 
@@ -136,10 +135,15 @@ class TransactionUseCases(
         accounts: List<Account>,
         exchangeRates: ExchangeRateSnapshot,
         precision: Int,
-        startingBalances: Map<String, BigDecimal>
+        baseline: LedgerBaseline
     ): List<TransactionWithBalance> {
         val currencyByAccount = accounts.associate { it.id to it.currencyCode }
-        return LedgerService.withBalances(transactions, startingBalances, precision) { transaction ->
+        return LedgerService.withBalances(
+            transactions,
+            baseline.inAccountCurrency(accounts, DEFAULT_CURRENCY, exchangeRates),
+            precision,
+            currencyStartingBalances = baseline.byAccountCurrency
+        ) { transaction ->
             CurrencyService.convertAmount(
                 amount = transaction.amount,
                 fromCurrency = transaction.currency,

@@ -746,7 +746,6 @@ class QuickAddViewModel @Inject constructor(
             if (accountId.isBlank() || accountId == Account.OUTSIDE_WALLET.id) AccountRef.Outside else AccountRef.Wallet(
                 accountId
             )
-        val previousCurrencies = _uiState.value.selectedCurrency to _uiState.value.selectedToCurrency
         _uiState.update { s ->
             val next = if (isFrom) {
                 val fallbackCurrency =
@@ -797,14 +796,25 @@ class QuickAddViewModel @Inject constructor(
                     selectedCurrency = finalFromCurrency
                 )
             }
-            applyFocusGuard(
-                if (next.selectedCurrency != previousCurrencies.first || next.selectedToCurrency != previousCurrencies.second) {
-                    next.copy(isRateFixed = false)
-                } else next
-            )
+            // Same guard handleAccountSelection() applies, shared via clearRateLockIfCurrencyChanged
+            // so this and the other entry screens can't drift on what "currency changed" means.
+            val stillFixed = TransactionEntryService.clearRateLockIfCurrencyChanged(
+                before = currencySidesOf(s),
+                after = currencySidesOf(next)
+            ).isRateFixed
+            applyFocusGuard(next.copy(isRateFixed = stillFixed))
         }
         recalculateUnlessRateFixed()
     }
+
+    // Minimal StateUpdateResult carrying only what clearRateLockIfCurrencyChanged() compares.
+    private fun currencySidesOf(s: QuickAddState) = TransactionEntryService.StateUpdateResult(
+        source = TransactionSide(account = s.selectedAccount, amount = "0", currency = s.selectedCurrency, categoryId = 0),
+        destination = TransactionSide(account = s.selectedToAccount, amount = "0", currency = s.selectedToCurrency, categoryId = 0),
+        entryMode = s.entryMode,
+        exchangeRate = BigDecimal.ONE,
+        isRateFixed = s.isRateFixed
+    )
 
     fun saveTransaction(onSuccess: () -> Unit) {
         if (_uiState.value.isSaving) return

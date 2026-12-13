@@ -762,11 +762,10 @@ class BackupRepositoryImpl @Inject constructor(
 
     private suspend fun restoreAppSettings(file: File) {
         if (!file.exists()) return
-        val settings = try {
-            json.decodeFromString<AppSettingsBackup>(file.readText(Charsets.UTF_8))
-        } catch (e: Exception) {
-            return
-        }
+        // No local try/catch: a decode failure here propagates to restoreZipBackup's own
+        // catch like every other restore* function's failure does, instead of silently
+        // skipping the whole settings restore while importData() reports overall success.
+        val settings = json.decodeFromString<AppSettingsBackup>(file.readText(Charsets.UTF_8))
         settingsDataStore.saveTheme(settings.theme)
         settingsDataStore.saveCurrency(settings.currency)
         settingsDataStore.saveDecimalPrecision(settings.decimalPrecision)

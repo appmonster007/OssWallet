@@ -24,7 +24,6 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.flow.first
-import java.math.BigDecimal
 
 fun Route.plannedPaymentRoutes(
     authSessionManager: AuthSessionManager,
@@ -153,42 +152,16 @@ fun Route.plannedPaymentRoutes(
                     PaymentMethod.entries.find { it.name.equals(m, ignoreCase = true) }
                 }
 
-                // Every PlannedPayment is backed by a Template (PlannedPaymentMapper.toEntity()
-                // requires a non-null templateId) — create it first, same as the app's own entry flow.
-                val templateId = templateRepository.insertTemplate(
-                    Template(
-                        name = req.name,
-                        amount = BigDecimal.valueOf(req.amount),
-                        currency = req.currency,
-                        entryMode = entryMode,
-                        categoryId = req.categoryId,
-                        accountId = req.accountId,
-                        targetAccountId = req.targetAccountId,
-                        targetCurrency = req.targetCurrency,
-                        transferRate = BigDecimal.valueOf(req.transferRate),
-                        isRateFixed = req.isRateFixed,
-                        note = req.note,
-                        payee = req.payee,
-                        location = req.location,
-                        gpsLocation = req.gpsLocation,
-                        warrantyExpiration = req.warrantyExpiration,
-                        transactionStatus = transactionStatus,
-                        paymentMethod = paymentMethod,
-                        tags = req.tags.toSet(),
-                        profileId = profileId
-                    )
-                )
-
-                val payment = PlannedPayment(
+                val templateFields = TransactionEntryService.TemplateFieldValues(
                     name = req.name,
-                    amount = BigDecimal.valueOf(req.amount),
+                    amount = req.amount.toString().toBigDecimal(),
                     currency = req.currency,
                     entryMode = entryMode,
                     categoryId = req.categoryId,
                     accountId = req.accountId,
                     targetAccountId = req.targetAccountId,
                     targetCurrency = req.targetCurrency,
-                    transferRate = BigDecimal.valueOf(req.transferRate),
+                    transferRate = req.transferRate.toString().toBigDecimal(),
                     isRateFixed = req.isRateFixed,
                     note = req.note,
                     payee = req.payee,
@@ -197,7 +170,34 @@ fun Route.plannedPaymentRoutes(
                     warrantyExpiration = req.warrantyExpiration,
                     transactionStatus = transactionStatus,
                     paymentMethod = paymentMethod,
-                    tags = req.tags.toSet(),
+                    tags = req.tags.toSet()
+                )
+
+                // Every PlannedPayment is backed by a Template (PlannedPaymentMapper.toEntity()
+                // requires a non-null templateId) — create it first, same as the app's own entry flow.
+                val templateId = templateRepository.insertTemplate(
+                    TransactionEntryService.newTemplateFrom(templateFields, profileId)
+                )
+
+                val payment = PlannedPayment(
+                    name = templateFields.name,
+                    amount = templateFields.amount,
+                    currency = templateFields.currency,
+                    entryMode = templateFields.entryMode,
+                    categoryId = templateFields.categoryId,
+                    accountId = templateFields.accountId,
+                    targetAccountId = templateFields.targetAccountId,
+                    targetCurrency = templateFields.targetCurrency,
+                    transferRate = templateFields.transferRate,
+                    isRateFixed = templateFields.isRateFixed,
+                    note = templateFields.note,
+                    payee = templateFields.payee,
+                    location = templateFields.location,
+                    gpsLocation = templateFields.gpsLocation,
+                    warrantyExpiration = templateFields.warrantyExpiration,
+                    transactionStatus = templateFields.transactionStatus,
+                    paymentMethod = templateFields.paymentMethod,
+                    tags = templateFields.tags,
                     schedule = schedule,
                     autoConfirm = req.autoConfirm,
                     profileId = profileId,
@@ -477,7 +477,7 @@ fun Route.plannedPaymentRoutes(
                 )
                 val updated = existing.copy(
                     name = req.name ?: existing.name,
-                    amount = req.amount?.let { BigDecimal.valueOf(it) } ?: existing.amount,
+                    amount = req.amount?.let { it.toString().toBigDecimal() } ?: existing.amount,
                     currency = req.currency ?: existing.currency,
                     entryMode = req.transactionType?.let { t ->
                         EntryMode.entries.find {
@@ -491,7 +491,7 @@ fun Route.plannedPaymentRoutes(
                     accountId = req.accountId ?: existing.accountId,
                     targetAccountId = req.targetAccountId ?: existing.targetAccountId,
                     targetCurrency = req.targetCurrency ?: existing.targetCurrency,
-                    transferRate = req.transferRate?.let { BigDecimal.valueOf(it) }
+                    transferRate = req.transferRate?.let { it.toString().toBigDecimal() }
                         ?: existing.transferRate,
                     isRateFixed = req.isRateFixed ?: existing.isRateFixed,
                     note = req.note ?: existing.note,
@@ -520,34 +520,52 @@ fun Route.plannedPaymentRoutes(
                 // fields over payment fields when generating a transaction (see its template?.x
                 // ?: payment.x fallback chain), so updating only the PlannedPayment row here would
                 // otherwise leave confirmation using the stale template values.
+                //
+                // If the template is shared with other PlannedPayments, split off a private copy
+                // for this payment (copy-on-write) instead of overwriting fields that would change
+                // what those other payments confirm to.
+                var finalUpdated = updated
                 updated.templateId?.let { templateId ->
                     templateRepository.getTemplateById(templateId)?.let { template ->
-                        templateRepository.updateTemplate(
-                            template.copy(
-                                name = updated.name,
-                                amount = updated.amount,
-                                currency = updated.currency,
-                                entryMode = updated.entryMode,
-                                categoryId = updated.categoryId,
-                                accountId = updated.accountId,
-                                targetAccountId = updated.targetAccountId,
-                                targetCurrency = updated.targetCurrency,
-                                transferRate = updated.transferRate,
-                                isRateFixed = updated.isRateFixed,
-                                note = updated.note,
-                                payee = updated.payee,
-                                location = updated.location,
-                                gpsLocation = updated.gpsLocation,
-                                warrantyExpiration = updated.warrantyExpiration,
-                                transactionStatus = updated.transactionStatus,
-                                paymentMethod = updated.paymentMethod,
-                                tags = updated.tags
-                            )
+                        val templateFields = TransactionEntryService.TemplateFieldValues(
+                            name = updated.name,
+                            amount = updated.amount,
+                            currency = updated.currency,
+                            entryMode = updated.entryMode,
+                            categoryId = updated.categoryId,
+                            accountId = updated.accountId,
+                            targetAccountId = updated.targetAccountId,
+                            targetCurrency = updated.targetCurrency,
+                            transferRate = updated.transferRate,
+                            isRateFixed = updated.isRateFixed,
+                            note = updated.note,
+                            payee = updated.payee,
+                            location = updated.location,
+                            gpsLocation = updated.gpsLocation,
+                            warrantyExpiration = updated.warrantyExpiration,
+                            transactionStatus = updated.transactionStatus,
+                            paymentMethod = updated.paymentMethod,
+                            tags = updated.tags
                         )
+                        val usageCount = plannedPaymentRepository.getCountByTemplateId(templateId)
+                        val isShared = TransactionEntryService.isTemplateSharedByOthers(
+                            totalUsageCount = usageCount,
+                            currentPaymentAlreadyCounted = true
+                        )
+                        if (isShared) {
+                            val newTemplateId = templateRepository.insertTemplate(
+                                TransactionEntryService.newTemplateFrom(templateFields, updated.profileId)
+                            )
+                            finalUpdated = updated.copy(templateId = newTemplateId)
+                        } else {
+                            templateRepository.updateTemplate(
+                                TransactionEntryService.applyTemplateFields(template, templateFields)
+                            )
+                        }
                     }
                 }
 
-                plannedPaymentRepository.update(updated)
+                plannedPaymentRepository.update(finalUpdated)
                 call.respond(ApiResponse(success = true, data = mapOf("updated" to id)))
             } catch (e: Exception) {
                 call.respond(

@@ -583,27 +583,48 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                 baseCurrency = settingsRepository.currency.first()
             )
 
-            val templateId = saveLinkedTemplate(s, request, profileId)
-            val payment = PlannedPayment(
-                id = s.plannedPaymentId ?: 0L,
+            val templateFields = TransactionEntryService.TemplateFieldValues(
                 name = request.name,
-                categoryId = request.categoryId,
                 amount = request.amount,
+                currency = request.currency,
                 entryMode = request.entryMode,
+                categoryId = request.categoryId,
                 accountId = request.accountId,
                 targetAccountId = request.targetAccountId,
                 targetCurrency = request.targetCurrency,
                 transferRate = request.transferRate,
                 isRateFixed = s.isTransfer && s.isRateFixed,
-                currency = request.currency,
-                payee = request.payee,
                 note = request.note,
+                payee = request.payee,
                 location = s.location.ifBlank { null },
                 gpsLocation = s.gpsLocation,
                 warrantyExpiration = if (s.isWarrantyEnabled) s.warrantyExpirationMillis else null,
                 transactionStatus = request.status,
                 paymentMethod = s.paymentMethod,
-                tags = request.tags,
+                tags = request.tags
+            )
+
+            val templateId = saveLinkedTemplate(s.linkedTemplate?.id, templateFields, profileId, s.plannedPaymentId)
+            val payment = PlannedPayment(
+                id = s.plannedPaymentId ?: 0L,
+                name = templateFields.name,
+                categoryId = templateFields.categoryId,
+                amount = templateFields.amount,
+                entryMode = templateFields.entryMode,
+                accountId = templateFields.accountId,
+                targetAccountId = templateFields.targetAccountId,
+                targetCurrency = templateFields.targetCurrency,
+                transferRate = templateFields.transferRate,
+                isRateFixed = templateFields.isRateFixed,
+                currency = templateFields.currency,
+                payee = templateFields.payee,
+                note = templateFields.note,
+                location = templateFields.location,
+                gpsLocation = templateFields.gpsLocation,
+                warrantyExpiration = templateFields.warrantyExpiration,
+                transactionStatus = templateFields.transactionStatus,
+                paymentMethod = templateFields.paymentMethod,
+                tags = templateFields.tags,
                 schedule = scheduleFor(s),
                 autoConfirm = s.autoConfirm,
                 status = s.plannedPaymentStatus,
@@ -617,36 +638,39 @@ class PlannedPaymentEntryViewModel @Inject constructor(
     }
 
     // Every planned payment is backed by a template; this creates or updates it and returns its id.
+    // [currentPaymentId] is this payment's own id (null for a brand-new payment) — needed to tell
+    // whether a shared template's usage count already includes this payment or not.
     private suspend fun saveLinkedTemplate(
-        s: PlannedPaymentEntryState,
-        request: TransactionRequest,
-        profileId: Int
+        linkedTemplateId: Long?,
+        fields: TransactionEntryService.TemplateFieldValues,
+        profileId: Int,
+        currentPaymentId: Long?
     ): Long {
-        val template = Template(
-            id = s.linkedTemplate?.id ?: 0L,
-            name = request.name,
-            categoryId = request.categoryId,
-            amount = request.amount,
-            entryMode = request.entryMode,
-            accountId = request.accountId,
-            targetAccountId = request.targetAccountId,
-            targetCurrency = request.targetCurrency,
-            transferRate = request.transferRate,
-            isRateFixed = s.isTransfer && s.isRateFixed,
-            currency = request.currency,
-            payee = request.payee,
-            note = request.note,
-            location = s.location.ifBlank { null },
-            gpsLocation = s.gpsLocation,
-            warrantyExpiration = if (s.isWarrantyEnabled) s.warrantyExpirationMillis else null,
-            transactionStatus = request.status,
-            paymentMethod = s.paymentMethod,
-            tags = request.tags,
-            profileId = profileId
+        val existingId = linkedTemplateId ?: 0L
+        if (existingId == 0L) {
+            return templateRepository.insertTemplate(
+                TransactionEntryService.newTemplateFrom(fields, profileId)
+            )
+        }
+        val usageCount = plannedPaymentRepository.getCountByTemplateId(existingId)
+        val isShared = TransactionEntryService.isTemplateSharedByOthers(
+            totalUsageCount = usageCount,
+            currentPaymentAlreadyCounted = currentPaymentId != null
         )
-        if (template.id == 0L) return templateRepository.insertTemplate(template)
-        templateRepository.updateTemplate(template)
-        return template.id
+        if (isShared) {
+            // Other PlannedPayments still reference this template: split off a private copy for
+            // this payment's edit instead of changing what they confirm to.
+            return templateRepository.insertTemplate(
+                TransactionEntryService.newTemplateFrom(fields, profileId)
+            )
+        }
+        // Matches prior behavior: built fresh rather than fetched-and-copied, so this does not
+        // preserve the existing row's icon/colorHex/isStarred/displayOrder. Pre-existing
+        // behavior, not something this extraction changes.
+        templateRepository.updateTemplate(
+            TransactionEntryService.newTemplateFrom(fields, profileId).copy(id = existingId)
+        )
+        return existingId
     }
 
     // A changed recurrence restarts the schedule at its start date; otherwise the next due date is kept.

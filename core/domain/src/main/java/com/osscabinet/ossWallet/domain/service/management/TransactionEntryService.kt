@@ -4,6 +4,8 @@ import com.osscabinet.ossWallet.domain.model.AccountRef
 import com.osscabinet.ossWallet.domain.model.AmountEditingSide
 import com.osscabinet.ossWallet.domain.model.Category
 import com.osscabinet.ossWallet.domain.model.EntryMode
+import com.osscabinet.ossWallet.domain.model.PaymentMethod
+import com.osscabinet.ossWallet.domain.model.Template
 import com.osscabinet.ossWallet.domain.model.TransactionSide
 import com.osscabinet.ossWallet.domain.model.TransactionStatus
 import com.osscabinet.ossWallet.domain.model.dto.TransactionRequest
@@ -574,10 +576,23 @@ object TransactionEntryService {
             )
         }
 
-        val currencyChanged = updated.source.currency != currentState.source.currency ||
-            updated.destination.currency != currentState.destination.currency
+        return clearRateLockIfCurrencyChanged(currentState, updated)
+    }
 
-        return if (currencyChanged) updated.copy(isRateFixed = false) else updated
+    /**
+     * Shared guard for every account/currency-selection path (this service's own
+     * [handleAccountSelection] and any caller with its own account-resolution logic, e.g.
+     * QuickAdd's `updateAccount`): a manually fixed rate only makes sense for the currency
+     * pair it was set against, so clear [StateUpdateResult.isRateFixed] whenever either leg's
+     * currency actually changed between [before] and [after].
+     */
+    fun clearRateLockIfCurrencyChanged(
+        before: StateUpdateResult,
+        after: StateUpdateResult
+    ): StateUpdateResult {
+        val currencyChanged = after.source.currency != before.source.currency ||
+            after.destination.currency != before.destination.currency
+        return if (currencyChanged) after.copy(isRateFixed = false) else after
     }
 
     /**
@@ -694,5 +709,103 @@ object TransactionEntryService {
             val newTargetAmt = calculateTargetAmount(source.amountValue, rate)
             source to destination.copy(amount = newTargetAmt)
         }
+    }
+
+    /**
+     * The fields a PlannedPayment's linked Template is kept in sync with whenever the payment
+     * is created or edited — see [com.osscabinet.ossWallet.domain.service.management.PlannedPaymentConfirmer]'s
+     * `template?.x ?: payment.x` precedence, which is why a stale Template silently wins over a
+     * freshly edited PlannedPayment if these two are ever allowed to drift apart.
+     *
+     * Every caller (the web API's create/update routes, and the app's own
+     * PlannedPaymentEntryViewModel.saveLinkedTemplate) builds one of these from whatever shape
+     * it has on hand (a request DTO, a domain PlannedPayment, or ViewModel state) and passes it
+     * to [newTemplateFrom] or [applyTemplateFields] — the one place the actual Template field
+     * list lives, so a future field can't be added to one caller and missed by the others.
+     */
+    data class TemplateFieldValues(
+        val name: String,
+        val amount: BigDecimal,
+        val currency: String,
+        val entryMode: EntryMode,
+        val categoryId: Long,
+        val accountId: String?,
+        val targetAccountId: String?,
+        val targetCurrency: String?,
+        val transferRate: BigDecimal,
+        val isRateFixed: Boolean,
+        val note: String?,
+        val payee: String?,
+        val location: String?,
+        val gpsLocation: String?,
+        val warrantyExpiration: Long?,
+        val transactionStatus: TransactionStatus,
+        val paymentMethod: PaymentMethod?,
+        val tags: Set<String>
+    )
+
+    /** Builds a brand-new Template from [fields] (the create path, before it has an id). */
+    fun newTemplateFrom(fields: TemplateFieldValues, profileId: Int): Template = Template(
+        name = fields.name,
+        categoryId = fields.categoryId,
+        amount = fields.amount,
+        entryMode = fields.entryMode,
+        accountId = fields.accountId,
+        targetAccountId = fields.targetAccountId,
+        targetCurrency = fields.targetCurrency,
+        transferRate = fields.transferRate,
+        isRateFixed = fields.isRateFixed,
+        note = fields.note,
+        payee = fields.payee,
+        location = fields.location,
+        gpsLocation = fields.gpsLocation,
+        warrantyExpiration = fields.warrantyExpiration,
+        transactionStatus = fields.transactionStatus,
+        paymentMethod = fields.paymentMethod,
+        currency = fields.currency,
+        tags = fields.tags,
+        profileId = profileId
+    )
+
+    /**
+     * Applies [fields] onto an existing [template], preserving everything [TemplateFieldValues]
+     * doesn't cover (id, icon, colorHex, isStarred, displayOrder, profileId).
+     */
+    fun applyTemplateFields(template: Template, fields: TemplateFieldValues): Template = template.copy(
+        name = fields.name,
+        categoryId = fields.categoryId,
+        amount = fields.amount,
+        entryMode = fields.entryMode,
+        accountId = fields.accountId,
+        targetAccountId = fields.targetAccountId,
+        targetCurrency = fields.targetCurrency,
+        transferRate = fields.transferRate,
+        isRateFixed = fields.isRateFixed,
+        note = fields.note,
+        payee = fields.payee,
+        location = fields.location,
+        gpsLocation = fields.gpsLocation,
+        warrantyExpiration = fields.warrantyExpiration,
+        transactionStatus = fields.transactionStatus,
+        paymentMethod = fields.paymentMethod,
+        currency = fields.currency,
+        tags = fields.tags
+    )
+
+    /**
+     * True when a Template a PlannedPayment is about to be saved against is also referenced by
+     * at least one *other* PlannedPayment, meaning the save must clone the Template (copy-on-write)
+     * instead of editing it in place — editing it directly would silently change what every other
+     * payment sharing it confirms to, via [applyTemplateFields]/[PlannedPaymentConfirmer]'s
+     * `template?.x ?: payment.x` precedence.
+     *
+     * [totalUsageCount] is a raw count of PlannedPayments referencing the template's id.
+     * [currentPaymentAlreadyCounted] is true when the payment being saved already exists in that
+     * count (i.e. it's an edit of a payment that already links this template), so it must be
+     * subtracted out before deciding whether anyone *else* is using it.
+     */
+    fun isTemplateSharedByOthers(totalUsageCount: Int, currentPaymentAlreadyCounted: Boolean): Boolean {
+        val otherUsageCount = totalUsageCount - (if (currentPaymentAlreadyCounted) 1 else 0)
+        return otherUsageCount > 0
     }
 }

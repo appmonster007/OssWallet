@@ -77,11 +77,13 @@ class PlannedPaymentConfirmer @Inject constructor(
 
         // A fixed rate is reused verbatim; otherwise the occurrence always reflects the rate at
         // the moment it actually fires, not whatever was live when the plan/template was saved.
-        val transferRate = if (entryMode == EntryMode.TRANSFER && !isRateFixed) {
+        // A null targetCurrency on a transfer is invalid data (never produced by the entry
+        // screens) — fall back to the stored rate rather than silently treating it as 1:1.
+        val transferRate = if (entryMode == EntryMode.TRANSFER && !isRateFixed && targetCurrency != null) {
             val rates = computationRepository.exchangeRatesSnapshot.first()
             TransactionEntryService.getMarketRate(
                 fromCurrency = currency,
-                toCurrency = targetCurrency ?: currency,
+                toCurrency = targetCurrency,
                 exchangeRates = rates
             )
         } else {
@@ -106,6 +108,7 @@ class PlannedPaymentConfirmer @Inject constructor(
             gpsLocation = gpsLocation,
             warrantyExpiration = warrantyExp,
             status = status,
+            sourcePlannedPaymentId = payment.id,
             targetAccountId = targetAccountId,
             targetCurrency = targetCurrency,
             transferRate = transferRate

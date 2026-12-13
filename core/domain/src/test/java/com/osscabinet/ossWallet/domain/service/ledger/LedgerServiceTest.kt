@@ -157,4 +157,55 @@ class LedgerServiceTest {
         assertEquals("0.00", row.currencyBalanceBefore!!.toPlainString())
         assertEquals("-5.00", row.currencyBalanceAfter!!.toPlainString())
     }
+
+    @Test
+    fun `currency ledger orders rows sharing a timestamp by id`() {
+        fun tx(id: Long, amount: String) = Transaction(
+            id = id, name = "t$id", amount = bd(amount), timestamp = day0, currency = "EUR",
+            transactionType = TransactionType.EXPENSE, accountId = "A", categoryId = 1000L
+        )
+        // Passed newest-id first on purpose.
+        val result = LedgerService.withBalances(
+            listOf(tx(2, "-30"), tx(1, "-10")),
+            emptyMap(), scale = 2,
+            currencyStartingBalances = mapOf("A" to mapOf("EUR" to bd("100")))
+        ) { it.amount }.associateBy { it.transaction.id }
+
+        assertEquals("100.00", result.getValue(1).currencyBalanceBefore!!.toPlainString())
+        assertEquals("90.00", result.getValue(1).currencyBalanceAfter!!.toPlainString())
+        assertEquals("90.00", result.getValue(2).currencyBalanceBefore!!.toPlainString())
+        assertEquals("60.00", result.getValue(2).currencyBalanceAfter!!.toPlainString())
+    }
+
+    @Test
+    fun `currency ledgers of different accounts and currencies never mix`() {
+        fun tx(id: Long, account: String, currency: String, amount: String) = Transaction(
+            id = id, name = "t$id", amount = bd(amount), timestamp = day0 + id, currency = currency,
+            transactionType = TransactionType.EXPENSE, accountId = account, categoryId = 1000L
+        )
+        val result = LedgerService.withBalances(
+            listOf(tx(1, "A", "USD", "-10"), tx(2, "B", "USD", "-5"), tx(3, "A", "EUR", "-1")),
+            emptyMap(), scale = 2,
+            currencyStartingBalances = mapOf(
+                "A" to mapOf("USD" to bd("100"), "EUR" to bd("7")),
+                "B" to mapOf("USD" to bd("50"))
+            )
+        ) { it.amount }.associateBy { it.transaction.id }
+
+        assertEquals("90.00", result.getValue(1).currencyBalanceAfter!!.toPlainString())
+        assertEquals("45.00", result.getValue(2).currencyBalanceAfter!!.toPlainString())
+        assertEquals("6.00", result.getValue(3).currencyBalanceAfter!!.toPlainString())
+    }
+
+    @Test
+    fun `rows without an account still get a currency ledger starting at zero`() {
+        val tx = Transaction(
+            id = 1, name = "t", amount = bd("-5"), timestamp = day0, currency = "USD",
+            transactionType = TransactionType.EXPENSE, accountId = null, categoryId = 1000L
+        )
+
+        val row = LedgerService.withBalances(listOf(tx), emptyMap(), scale = 2) { it.amount }.single()
+
+        assertEquals("-5.00", row.currencyBalanceAfter!!.toPlainString())
+    }
 }

@@ -36,20 +36,15 @@ object TransactionUiMapper {
                 is ConfirmedTransactionUiModel -> TimeUtils.formatDateTime(record.timestamp)
                 is PlannedPaymentUiModel -> TimeUtils.formatDate(record.timestamp)
             },
-            // The row's opening/closing balance is its own (account, currency) ledger, in the
-            // transaction's currency - the same ledger the group headers are built from. Rows not
-            // built by LedgerService fall back to the blended balance in the account's currency.
+            // The row's opening/closing balance comes from its own (account, currency) ledger, the
+            // same one the group headers are built from; see TransactionWithBalance.displayBalance.
             formattedBalanceBefore = if (record is ConfirmedTransactionUiModel) {
-                val item = record.item
-                item.currencyBalanceBefore
-                    ?.let { formatCurrency(it, record.currency) }
-                    ?: formatCurrency(item.balanceBefore, record.accountCurrency)
+                val balance = record.item.displayBalance(record.accountCurrency)
+                formatCurrency(balance.before, balance.currency)
             } else "",
             formattedBalanceAfter = if (record is ConfirmedTransactionUiModel) {
-                val item = record.item
-                item.currencyBalanceAfter
-                    ?.let { formatCurrency(it, record.currency) }
-                    ?: formatCurrency(item.balanceAfter, record.accountCurrency)
+                val balance = record.item.displayBalance(record.accountCurrency)
+                formatCurrency(balance.after, balance.currency)
             } else ""
         )
     }

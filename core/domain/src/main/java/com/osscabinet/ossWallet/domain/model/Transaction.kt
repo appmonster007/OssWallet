@@ -53,6 +53,28 @@ data class TransactionWithBalance(
     val currencyBalanceBefore: BigDecimal? = null,
     @Serializable(with = BigDecimalSerializer::class)
     val currencyBalanceAfter: BigDecimal? = null
+) {
+    /**
+     * The opening/closing balance a list row shows, with the currency it is in: the row's own
+     * (account, currency) ledger in the transaction's currency when a ledger produced it, else the
+     * blended balance in [accountCurrency].
+     */
+    fun displayBalance(accountCurrency: String): RowBalance {
+        val before = currencyBalanceBefore
+        val after = currencyBalanceAfter
+        return if (before != null && after != null) {
+            RowBalance(before, after, transaction.currency)
+        } else {
+            RowBalance(balanceBefore, balanceAfter, accountCurrency)
+        }
+    }
+}
+
+/** A row's balance before and after it, in [currency]. */
+data class RowBalance(
+    val before: BigDecimal,
+    val after: BigDecimal,
+    val currency: String
 )
 
 /**

@@ -672,4 +672,60 @@ class CardAggregationServiceTest {
             )
         }
     }
+
+    @Test
+    fun `computeRecentActivitiesCard hands the per-currency baseline to the timeline`() = runBlocking {
+        val tx = Transaction(
+            id = 1, name = "Coffee", amount = BigDecimal("-10.00"), timestamp = 5L,
+            currency = "USD", transactionType = TransactionType.EXPENSE, accountId = "acc1", categoryId = 1L
+        )
+        val config = RecentActivitiesCardConfig(
+            cardId = "t",
+            filter = TransactionFilter(timelineRange = TimelineRange.AllTime())
+        )
+        every { queryService.observeFilteredTransactions(any(), any(), any()) } returns flowOf(listOf(tx))
+        coEvery { TransactionAggregationService.getSummaryByAccountAndCurrency(any(), any(), any(), any()) } returns
+            Result.success(
+                mapOf("acc1" to mapOf("USD" to fs(income = "1000.00"), "EUR" to fs(income = "200.00")))
+            )
+        val baseline = slot<Map<String, Map<String, BigDecimal>>>()
+        every {
+            TimelineService.getGroupedData(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                capture(baseline)
+            )
+        } returns emptyList()
+
+        CardAggregationService.computeRecentActivitiesCard(queryService, profileId, baseInput(), config)
+
+        // Each currency keeps its own balance; nothing is converted into the account currency.
+        assertEquals(0, BigDecimal("1000").compareTo(baseline.captured.getValue("acc1").getValue("USD")))
+        assertEquals(0, BigDecimal("200").compareTo(baseline.captured.getValue("acc1").getValue("EUR")))
+    }
+
+    @Test
+    fun `computeRecentActivitiesCard queries the baseline strictly before its first row`() = runBlocking {
+        val tx = Transaction(
+            id = 1, name = "Coffee", amount = BigDecimal("-10.00"), timestamp = 5_000L,
+            currency = "USD", transactionType = TransactionType.EXPENSE, accountId = "acc1", categoryId = 1L
+        )
+        val config = RecentActivitiesCardConfig(
+            cardId = "t",
+            filter = TransactionFilter(timelineRange = TimelineRange.AllTime())
+        )
+        every { queryService.observeFilteredTransactions(any(), any(), any()) } returns flowOf(listOf(tx))
+        val sent = slot<TransactionFilter>()
+        coEvery {
+            TransactionAggregationService.getSummaryByAccountAndCurrency(any(), any(), capture(sent), any())
+        } returns Result.success(emptyMap())
+        every {
+            TimelineService.getGroupedData(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } returns emptyList()
+
+        CardAggregationService.computeRecentActivitiesCard(queryService, profileId, baseInput(), config)
+
+        assertEquals(4_999L, (sent.captured.timelineRange as TimelineRange.CustomRange).end)
+    }
 }

@@ -5,6 +5,7 @@ import com.osscabinet.ossWallet.domain.card.CardRenderData
 import com.osscabinet.ossWallet.domain.card.CardType
 import com.osscabinet.ossWallet.domain.card.CashFlowTimePoint
 import com.osscabinet.ossWallet.domain.model.*
+import com.osscabinet.ossWallet.domain.model.timeline.GroupHeaderData
 import com.osscabinet.ossWallet.domain.model.settings.AccountingPerspective
 import com.osscabinet.ossWallet.domain.model.settings.CardConfig
 import com.osscabinet.ossWallet.domain.model.settings.ChartMetric
@@ -228,6 +229,27 @@ internal fun CategoryTreeMetrics.toCategoryBreakdownDto(total: Double, metric: C
     )
 }
 
+/** A group header's balances as the web payload carries them. */
+internal fun GroupHeaderData.toBalancesDto(baseCurrency: String) = GroupBalancesDto(
+    openingBalances = openingBalancesByCurrency.mapValues { it.value.toDouble() },
+    closingBalances = closingBalancesByCurrency.mapValues { it.value.toDouble() },
+    openingBalanceBase = totalOpeningBalanceBase.toDouble(),
+    closingBalanceBase = totalClosingBalanceBase.toDouble(),
+    baseCurrency = baseCurrency
+)
+
+/**
+ * Adds the row's own (account, currency) ledger balances, in the transaction's currency. A row
+ * with no currency ledger gets none rather than a blended balance in a different currency.
+ */
+internal fun TransactionDto.withLedgerBalances(row: TransactionWithBalance?): TransactionDto {
+    val before = row?.currencyBalanceBefore
+    val after = row?.currencyBalanceAfter
+    return if (before != null && after != null) {
+        copy(balanceBefore = before.toDouble(), balanceAfter = after.toDouble())
+    } else this
+}
+
 internal fun CardRenderData.toPayloadDto(
     now: Long,
     categoryMap: Map<Long, Category>,
@@ -341,10 +363,8 @@ internal fun CardRenderData.toPayloadDto(
                     closingBalanceBase = group.headerData.totalClosingBalanceBase.toDouble(),
                     transactions = group.transactions.mapNotNull { uiModel ->
                         if (uiModel is ConfirmedTransactionUiModel) {
-                            uiModel.item.transaction.toDto(categoryMap, accountMap).copy(
-                                balanceBefore = uiModel.item.currencyBalanceBefore?.toDouble(),
-                                balanceAfter = uiModel.item.currencyBalanceAfter?.toDouble()
-                            )
+                            uiModel.item.transaction.toDto(categoryMap, accountMap)
+                                .withLedgerBalances(uiModel.item)
                         } else if (uiModel is PlannedPaymentUiModel) {
                             TransactionDto(
                                 id = 0,

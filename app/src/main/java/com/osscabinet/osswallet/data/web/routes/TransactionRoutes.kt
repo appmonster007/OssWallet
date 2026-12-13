@@ -4,7 +4,9 @@ import com.osscabinet.ossWallet.domain.model.EntryMode
 import com.osscabinet.ossWallet.data.web.AuthSessionManager
 import com.osscabinet.ossWallet.data.web.authenticate
 import com.osscabinet.ossWallet.data.web.dto.*
+import com.osscabinet.ossWallet.data.web.toBalancesDto
 import com.osscabinet.ossWallet.data.web.toDto
+import com.osscabinet.ossWallet.data.web.withLedgerBalances
 import com.osscabinet.ossWallet.domain.model.*
 import com.osscabinet.ossWallet.domain.model.dto.TransactionRequest
 import com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType
@@ -170,6 +172,11 @@ fun Route.transactionRoutes(
             // whenever grouping is requested.
             val (baseCurrency, exchangeRateSnapshot) =
                 resolveExchangeContext(settingsRepository, currencyRepository)
+            // Per-group balances and each row's own ledger balance, both from the full history so a
+            // group spanning several pages (or a page that starts mid-group) still reports the true
+            // opening and closing balance. Left empty for the ungrouped view, which has no groups.
+            var groupBalances: Map<String, GroupBalancesDto>? = null
+            var ledgerRows: Map<Long, TransactionWithBalance> = emptyMap()
             val groupTotals = if (groupByParam == "date") {
                 val absoluteTxsWithBalance = transactionUseCases.observeHistoryWithBalances(
                     profileId = profileId,
@@ -193,6 +200,8 @@ fun Route.transactionRoutes(
                     baseCurrency = baseCurrency,
                     exchangeRates = exchangeRateSnapshot,
                 )
+                groupBalances = dayGroups.associate { it.key to it.headerData.toBalancesDto(baseCurrency) }
+                ledgerRows = absoluteTxsWithBalance.associateBy { it.transaction.id }
                 dayGroups.associate { it.key to it.headerData.netBase.toDouble() }
             } else {
                 // Ungrouped view: a single "all" bucket's net total doesn't need the
@@ -206,7 +215,7 @@ fun Route.transactionRoutes(
             }
 
             val transactionDtos = filtered.map { tx ->
-                tx.toDto(categoryMap, accountMap)
+                tx.toDto(categoryMap, accountMap).withLedgerBalances(ledgerRows[tx.id])
             }.toMutableList()
 
             if (includePlanned) {
@@ -272,7 +281,8 @@ fun Route.transactionRoutes(
                         page = page,
                         limit = limit,
                         hasMore = page * limit + limit < sorted.size,
-                        groupTotals = groupTotals
+                        groupTotals = groupTotals,
+                        groupBalances = groupBalances
                     )
                 )
             )

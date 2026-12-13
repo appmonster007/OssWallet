@@ -153,7 +153,7 @@ async function renderRecords() {
       } else {
         const groups = groupTransactions(items, groupBy);
         groups.forEach(([label, groupItems]) => {
-          html += buildTxTimeline(groupItems, true, label, data.groupTotals, groupBy);
+          html += buildTxTimeline(groupItems, true, label, data.groupTotals, groupBy, data.groupBalances);
         });
       }
       html += `</div>`;
@@ -192,7 +192,7 @@ function groupKeyOf(tx, groupBy) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupBy) {
+function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupBy, groupBalances) {
   if (!items.length) return '';
 
   // Prefer the server-computed total for this group (spans every page, not just this one);
@@ -221,6 +221,19 @@ function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupB
       <span class="tx-day-label">${esc(groupLabel)}</span>
       <span class="tx-day-net ${netCls}">${netSign}${netFmt}</span>
     </div>`;
+
+    // Opening/closing balances come from the server's full-history ledger, keyed like the totals.
+    const balances = groupBalances ? groupBalances[groupKeyOf(items[0], groupBy)] : undefined;
+    if (balances) {
+      const opening = fmtBalanceMap(balances.openingBalances);
+      const closing = fmtBalanceMap(balances.closingBalances);
+      if (opening || closing) {
+        s += `<div class="tx-sub tx-group-balances" style="padding:0 4px 4px">
+          ${opening ? `<div>Opening: ${opening}</div>` : ''}
+          ${closing ? `<div>Closing: ${closing}</div>` : ''}
+        </div>`;
+      }
+    }
   }
 
   items.forEach(tx => {
@@ -245,6 +258,11 @@ function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupB
     const plannedPip  = (tx.isPlanned && !tx.isOverdue) ? `<span class="tx-item-planned-pill">Planned</span>` : '';
     const statusDot   = tx.status && tx.status !== 'CLEARED'
       ? `<span class="tx-item-status-dot" title="${prettyEnum(tx.status)}"></span>` : '';
+
+    // The row's own (account, currency) ledger, in the transaction's currency.
+    const rowBalance = !tx.isPlanned && tx.balanceBefore != null && tx.balanceAfter != null
+      ? `<div class="tx-item-sub tx-item-balance">${fmt(tx.balanceBefore, tx.currency)} → ${fmt(tx.balanceAfter, tx.currency)}</div>`
+      : '';
 
     let itemCls = 'tx-item';
     if (tx.isPlanned) itemCls += tx.isOverdue ? ' tx-item-overdue' : ' tx-item-planned';
@@ -278,6 +296,7 @@ function buildTxTimeline(items, showGroupHeader, groupLabel, groupTotals, groupB
           <span class="tx-item-sub">${esc(sub)}</span>
           <span class="tx-item-date">${statusDot}${fmtDate(tx.date)}</span>
         </div>
+        ${rowBalance}
         ${note}${tags}
       </div>
       ${actionsHtml}

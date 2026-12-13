@@ -520,3 +520,10 @@ function navigateWithFilter(cardId, drillDown = {}) {
 
   location.hash = '#/records?' + p.toString();
 }
+
+
+// "USD 1,000.00 · EUR 200.00": one entry per currency, each in its own units. Used for the
+// opening/closing balance lines of grouped transaction lists.
+function fmtBalanceMap(byCurrency) {
+  return Object.entries(byCurrency || {}).map(([cur, v]) => fmt(v, cur)).join(' · ');
+}

@@ -9,10 +9,6 @@ function renderRecentActivitiesCard(d) {
   const showOpening  = !!d.showOpeningBalance;
   const showClosing  = !!d.showClosingBalance;
 
-  // "USD 1,000.00 · EUR 200.00" - one entry per currency, each in its own units.
-  const balanceLine = (byCurrency) => Object.entries(byCurrency || {})
-    .map(([cur, v]) => fmt(v, cur)).join(' · ');
-
   let html = '<div class="recent-activities-list">';
 
   groups.forEach(group => {
@@ -20,8 +16,8 @@ function renderRecentActivitiesCard(d) {
       <div class="tx-group-header">${esc(group.label)}</div>`;
 
     if (showOpening || showClosing) {
-      const opening = showOpening ? balanceLine(group.openingBalances) : '';
-      const closing = showClosing ? balanceLine(group.closingBalances) : '';
+      const opening = showOpening ? fmtBalanceMap(group.openingBalances) : '';
+      const closing = showClosing ? fmtBalanceMap(group.closingBalances) : '';
       if (opening || closing) {
         html += `<div class="tx-sub tx-group-balances" style="padding:0 4px 4px">
           ${opening ? `<div>Opening: ${opening}</div>` : ''}

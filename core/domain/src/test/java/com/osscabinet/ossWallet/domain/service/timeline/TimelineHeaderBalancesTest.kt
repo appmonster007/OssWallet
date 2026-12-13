@@ -97,4 +97,25 @@ class TimelineHeaderBalancesTest {
         assertBd("200", first.openingBalancesByCurrency.getValue("EUR"))
         assertNull(first.openingBalancesByCurrency["GBP"])
     }
+
+    @Test
+    fun `a ledger's own rows win over a baseline cut at a tied timestamp`() {
+        val ledger = LedgerService.withBalances(
+            rows, mapOf("A" to bd("1400")), scale = 2,
+            currencyStartingBalances = baseline.byAccountCurrency
+        ) { if (it.currency == "USD") it.amount else BigDecimal.ZERO }
+        // A stale A/USD baseline (999) must not displace the exact balance carried by A's first row.
+        val stale = mapOf(
+            "A" to mapOf("USD" to bd("999"), "EUR" to bd("200")),
+            "B" to mapOf("USD" to bd("500"))
+        )
+
+        val first = TimelineService.getGroupedData(
+            transactions = ledger, absoluteHistory = ledger,
+            groupingType = TransactionGroupingType.BY_DAY, accounts = accounts, categories = emptyList(),
+            baseCurrency = "USD", exchangeRates = ExchangeRateSnapshot.EMPTY, balanceBaseline = stale
+        ).minByOrNull { it.key }!!.headerData
+
+        assertBd("1500", first.openingBalancesByCurrency.getValue("USD"))
+    }
 }

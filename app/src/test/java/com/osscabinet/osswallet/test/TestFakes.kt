@@ -208,6 +208,12 @@ class FakeTransactionRepository : TransactionRepository {
         exchangeRates: ExchangeRateSnapshot,
         limit: Int?
     ): Flow<Result<List<TransactionWithBalance>>> = flowOf(Result.success(emptyList()))
+    override suspend fun getLedgerBaseline(
+        profileId: Int,
+        filter: TransactionFilter,
+        windowStart: Long
+    ): Result<com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline> =
+        Result.success(com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline.EMPTY)
     override suspend fun getUniquePayees(profileId: Int): List<String> = emptyList()
     override fun observeUniquePayees(profileId: Int): Flow<List<String>> = flowOf(emptyList())
     override suspend fun getUniqueNotes(profileId: Int): List<String> = emptyList()

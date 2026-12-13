@@ -53,6 +53,14 @@ class TransactionUseCases(
 
     suspend fun <T> runAtomically(block: suspend () -> T): T = repository.runAtomically(block)
 
+    suspend fun getLedgerBaseline(
+        profileId: Int,
+        filter: TransactionFilter,
+        windowStart: Long
+    ): com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline =
+        repository.getLedgerBaseline(profileId, filter, windowStart)
+            .getOrDefault(com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline.EMPTY)
+
     // endregion
 
     // region Links

@@ -337,7 +337,7 @@ class TransactionRepositoryImpl @Inject constructor(
                 // Every ledger's balance just before the window opens: the anchor both the blended
                 // and the per-currency running balances are folded forward from.
                 val baseline = if (basis.isEmpty()) Result.success(LedgerBaseline.EMPTY)
-                else LedgerBaselineService.before(databaseQueryService, profileId, filter, basis.minOf { it.timestamp })
+                else getLedgerBaseline(profileId, filter, basis.minOf { it.timestamp })
                 baseline
                     .onSuccess { ledgerBaseline ->
                         val currencyByAccount = accounts.associate { it.id to it.currencyCode }
@@ -367,6 +367,13 @@ class TransactionRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun getLedgerBaseline(
+        profileId: Int,
+        filter: TransactionFilter,
+        windowStart: Long
+    ): Result<LedgerBaseline> =
+        LedgerBaselineService.before(databaseQueryService, profileId, filter, windowStart)
 
     // endregion
 

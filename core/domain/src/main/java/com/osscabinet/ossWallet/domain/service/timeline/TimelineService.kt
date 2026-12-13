@@ -436,8 +436,8 @@ object TimelineService {
         /**
          * Balance of every ledger just before the window opened (accountId -> currency -> balance,
          * each in its own currency). Seeds the headers' running state so an account with no row in
-         * the window still contributes its real balance, not zero. Ledgers that do have rows seed
-         * from their first row's before-balance when absent here.
+         * the window still contributes its real balance, not zero. A ledger that does have rows is
+         * anchored by its first row's before-balance instead, which is exact.
          */
         balanceBaseline: Map<String, Map<String, BigDecimal>> = emptyMap(),
     ): List<TransactionGroup> {
@@ -534,13 +534,17 @@ object TimelineService {
         balanceBaseline.forEach { (accountId, byCurrency) ->
             byCurrency.forEach { (currency, balance) -> ledgerBalances[accountId to currency] = balance }
         }
-        // A ledger the baseline does not cover starts where its first row's balance-before says.
-        // Rows without per-currency balances (not built by LedgerService) fall back to the blended
-        // account-currency balance, keyed under the account's currency.
+        // A ledger that has rows is anchored by its first row's balance-before, which comes from the
+        // full ledger and so stays exact even if the baseline was cut at a tied timestamp. The
+        // baseline only has to cover ledgers with no row in the window. Rows without per-currency
+        // balances (not built by LedgerService) fall back to the blended account-currency balance,
+        // keyed under the account's currency.
+        val anchored = mutableSetOf<Pair<String, String>>()
         sortedHistory.forEach { row ->
             val accountId = row.transaction.accountId ?: return@forEach
             val ledger = ledgerOf(row, accountMap, baseCurrency)
-            ledgerBalances.getOrPut(accountId to ledger.currency) { ledger.before }
+            val ledgerKey = accountId to ledger.currency
+            if (anchored.add(ledgerKey)) ledgerBalances[ledgerKey] = ledger.before
         }
 
         fun captureBalances(): Map<String, BigDecimal> {

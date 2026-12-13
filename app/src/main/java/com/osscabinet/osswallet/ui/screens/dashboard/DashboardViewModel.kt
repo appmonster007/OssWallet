@@ -390,6 +390,16 @@ class DashboardViewModel @Inject constructor(
                     .map { result: Result<List<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>> ->
                         val transactionsWithBalance = result.getOrNull() ?: emptyList()
 
+                        // The feed is capped to the newest rows, so ledgers with no row in it need
+                        // their pre-window balance for the group headers' opening/closing totals.
+                        val balanceBaseline = transactionsWithBalance
+                            .minOfOrNull { it.transaction.timestamp }
+                            ?.let { windowStart ->
+                                transactionUseCases.getLedgerBaseline(profileId, TransactionFilter(), windowStart)
+                                    .byAccountCurrency
+                            }
+                            ?: emptyMap()
+
                         val visibleGroups = TimelineService.getGroupedData(
                             transactions = transactionsWithBalance.take(20),
                             absoluteHistory = transactionsWithBalance,
@@ -404,6 +414,7 @@ class DashboardViewModel @Inject constructor(
                             // take(20) render cap, just uncapped - a day's total must still count
                             // rows pushed off the rendered slice by newer activity.
                             totalsBasis = transactionsWithBalance,
+                            balanceBaseline = balanceBaseline,
                         )
                         StructuralState(
                             snapshot,

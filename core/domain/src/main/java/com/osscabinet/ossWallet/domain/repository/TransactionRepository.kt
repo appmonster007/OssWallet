@@ -68,6 +68,17 @@ interface TransactionRepository {
         limit: Int? = null
     ): Flow<Result<List<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>>>
 
+    /**
+     * Balance of every ledger in [filter]'s account scope strictly before [windowStart]. Needed by
+     * callers that render only a window of the history (e.g. a capped feed) so ledgers with no row
+     * in that window still report their real balance in group headers.
+     */
+    suspend fun getLedgerBaseline(
+        profileId: Int,
+        filter: TransactionFilter,
+        windowStart: Long
+    ): Result<com.osscabinet.ossWallet.domain.service.ledger.LedgerBaseline>
+
     suspend fun getUniquePayees(profileId: Int): List<String>
     fun observeUniquePayees(profileId: Int): Flow<List<String>>
     suspend fun getUniqueNotes(profileId: Int): List<String>

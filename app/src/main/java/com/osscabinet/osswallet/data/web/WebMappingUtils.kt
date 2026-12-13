@@ -335,9 +335,16 @@ internal fun CardRenderData.toPayloadDto(
             groups = listState.groups.map { group ->
                 CardPayloadDto.TransactionGroupDto(
                     label = group.headerData.title,
+                    openingBalances = group.headerData.openingBalancesByCurrency.mapValues { it.value.toDouble() },
+                    closingBalances = group.headerData.closingBalancesByCurrency.mapValues { it.value.toDouble() },
+                    openingBalanceBase = group.headerData.totalOpeningBalanceBase.toDouble(),
+                    closingBalanceBase = group.headerData.totalClosingBalanceBase.toDouble(),
                     transactions = group.transactions.mapNotNull { uiModel ->
                         if (uiModel is ConfirmedTransactionUiModel) {
-                            uiModel.item.transaction.toDto(categoryMap, accountMap)
+                            uiModel.item.transaction.toDto(categoryMap, accountMap).copy(
+                                balanceBefore = uiModel.item.currencyBalanceBefore?.toDouble(),
+                                balanceAfter = uiModel.item.currencyBalanceAfter?.toDouble()
+                            )
                         } else if (uiModel is PlannedPaymentUiModel) {
                             TransactionDto(
                                 id = 0,
@@ -367,7 +374,8 @@ internal fun CardRenderData.toPayloadDto(
             showTimestamp = config.showTimestamp,
             showIcon = config.showIcon,
             showOpeningBalance = config.showOpeningBalance,
-            showClosingBalance = config.showClosingBalance
+            showClosingBalance = config.showClosingBalance,
+            baseCurrency = currency
         )
     }
 

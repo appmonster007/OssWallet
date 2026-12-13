@@ -190,13 +190,20 @@ sealed class CardPayloadDto {
         val showTimestamp: Boolean = false,
         val showIcon: Boolean = true,
         val showOpeningBalance: Boolean = false,
-        val showClosingBalance: Boolean = false
+        val showClosingBalance: Boolean = false,
+        val baseCurrency: String = ""
     ) : CardPayloadDto()
 
     @Serializable
     data class TransactionGroupDto(
         val label: String,
-        val transactions: List<TransactionDto>
+        val transactions: List<TransactionDto>,
+        // Per-currency balances across the group's accounts before its first / after its last
+        // transaction, plus the same totals converted to [RecentActivities.baseCurrency].
+        val openingBalances: Map<String, Double> = emptyMap(),
+        val closingBalances: Map<String, Double> = emptyMap(),
+        val openingBalanceBase: Double? = null,
+        val closingBalanceBase: Double? = null
     )
 
     @Serializable

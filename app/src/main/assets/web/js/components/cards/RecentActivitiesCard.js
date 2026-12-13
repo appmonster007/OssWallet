@@ -6,12 +6,29 @@ function renderRecentActivitiesCard(d) {
   const showAccount  = d.showAccount  !== false;
   const showNote     = d.showNote     !== false;
   const showTags     = d.showTags     !== false;
+  const showOpening  = !!d.showOpeningBalance;
+  const showClosing  = !!d.showClosingBalance;
+
+  // "USD 1,000.00 · EUR 200.00" - one entry per currency, each in its own units.
+  const balanceLine = (byCurrency) => Object.entries(byCurrency || {})
+    .map(([cur, v]) => fmt(v, cur)).join(' · ');
 
   let html = '<div class="recent-activities-list">';
 
   groups.forEach(group => {
     html += `<div class="tx-group">
       <div class="tx-group-header">${esc(group.label)}</div>`;
+
+    if (showOpening || showClosing) {
+      const opening = showOpening ? balanceLine(group.openingBalances) : '';
+      const closing = showClosing ? balanceLine(group.closingBalances) : '';
+      if (opening || closing) {
+        html += `<div class="tx-sub tx-group-balances" style="padding:0 4px 4px">
+          ${opening ? `<div>Opening: ${opening}</div>` : ''}
+          ${closing ? `<div>Closing: ${closing}</div>` : ''}
+        </div>`;
+      }
+    }
 
     group.transactions.forEach(tx => {
       const isIncome   = tx.type === 'INCOME';
@@ -46,6 +63,12 @@ function renderRecentActivitiesCard(d) {
 
         <div class="tx-right">
           <div class="tx-amount ${typeCls}">${amtSign}${fmt(tx.amount, tx.currency)}</div>
+          ${!isPlanned && ((showOpening && tx.balanceBefore != null) || (showClosing && tx.balanceAfter != null))
+            ? `<div class="tx-sub" style="text-align:right">${[
+                showOpening && tx.balanceBefore != null ? fmt(tx.balanceBefore, tx.currency) : '',
+                showClosing && tx.balanceAfter  != null ? fmt(tx.balanceAfter,  tx.currency) : ''
+              ].filter(Boolean).join(' → ')}</div>`
+            : ''}
         </div>
 
         ${isPlanned ? `<div class="tx-actions">

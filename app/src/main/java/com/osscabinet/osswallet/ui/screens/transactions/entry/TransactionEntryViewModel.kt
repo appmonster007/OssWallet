@@ -400,6 +400,10 @@ class TransactionEntryViewModel @Inject constructor(
                 selectedDateMillis = prefill.timestamp ?: it.selectedDateMillis,
                 exchangeRate = effectiveRate,
                 isRateFixed = isTransfer && prefill.isRateFixed,
+                // A reloaded fixed rate (template/planned-payment/clone) is only ever a single
+                // stored value, not "both legs typed independently" - treat it as pinned so
+                // further edits keep projecting from it instead of freezing arbitrarily.
+                isRatePinned = isTransfer && prefill.isRateFixed,
                 selectedTemplateName = if (prefill.sourceTemplateId != null) prefill.name else it.selectedTemplateName,
                 prefillDto = prefill,
                 isSplitMode = prefill.isSplitMode,
@@ -506,7 +510,8 @@ class TransactionEntryViewModel @Inject constructor(
                     s.copy(
                         source = s.source.copy(currency = event.currency),
                         destination = s.destination.copy(currency = nextTarget),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -518,7 +523,8 @@ class TransactionEntryViewModel @Inject constructor(
                     s.copy(
                         destination = s.destination.copy(currency = event.currency),
                         source = s.source.copy(currency = nextSource),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -595,7 +601,9 @@ class TransactionEntryViewModel @Inject constructor(
             }
 
             is TransactionEntryEvent.ToggleRateMode -> {
-                update { it.copy(isRateFixed = !it.isRateFixed) }
+                // The plain toggle always lands in decoupled mode (isRatePinned = false) -
+                // pinning to an exact rate only happens via the exchange rate dialog.
+                update { it.copy(isRateFixed = !it.isRateFixed, isRatePinned = false) }
                 recalculateUnlessRateFixed()
             }
 
@@ -622,6 +630,7 @@ class TransactionEntryViewModel @Inject constructor(
         )
         return copy(
             isRateFixed = true,
+            isRatePinned = true,
             exchangeRate = rate,
             destination = destination.copy(amount = sync.targetAmount.stripTrailingZeros().toPlainString())
         )
@@ -875,7 +884,8 @@ class TransactionEntryViewModel @Inject constructor(
                 destination = result.destination,
                 isSplitMode = result.isSplitModeAllowed,
                 showSplitSheet = if (result.newMode == EntryMode.TRANSFER) false else state.showSplitSheet,
-                isRateFixed = false
+                isRateFixed = false,
+                isRatePinned = false
             ).withoutInitialBalanceConflict()
         }
 

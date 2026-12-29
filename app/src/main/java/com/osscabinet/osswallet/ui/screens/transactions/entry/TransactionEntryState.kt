@@ -50,6 +50,11 @@ data class TransactionEntryState(
     // Transfer specific
     val exchangeRate: BigDecimal = BigDecimal.ONE,
     val isRateFixed: Boolean = false,
+    // Only meaningful while isRateFixed: true = a specific rate was typed into the exchange
+    // rate dialog, and should keep projecting the other leg on edit; false = the plain lock
+    // toggle was used (user knows both amounts), so the legs are decoupled and the rate is
+    // purely derived for display. See TransactionEntryService.StateUpdateResult.
+    val isRatePinned: Boolean = false,
 
     // Template
     val selectedTemplateName: String? = null,
@@ -189,7 +194,8 @@ data class TransactionEntryState(
         destination = destination,
         entryMode = entryMode,
         exchangeRate = exchangeRate,
-        isRateFixed = isRateFixed
+        isRateFixed = isRateFixed,
+        pinRateOnEdit = isRatePinned
     )
 
     /**
@@ -200,6 +206,7 @@ data class TransactionEntryState(
         destination = result.destination,
         entryMode = result.entryMode,
         exchangeRate = result.exchangeRate,
-        isRateFixed = result.isRateFixed
+        isRateFixed = result.isRateFixed,
+        isRatePinned = result.pinRateOnEdit
     )
 }

@@ -28,6 +28,8 @@ data class PlannedPaymentEntryState(
     val entryMode: EntryMode = EntryMode.EXPENSE,
     val exchangeRate: BigDecimal = BigDecimal.ONE,
     val isRateFixed: Boolean = false,
+    // See TransactionEntryService.StateUpdateResult: only meaningful while isRateFixed.
+    val isRatePinned: Boolean = false,
     val recurrenceType: RecurrenceType = RecurrenceType.MONTHLY,
     val recurrenceInterval: Int = 1,
     val dayOfWeek: Int? = null,
@@ -162,7 +164,8 @@ data class PlannedPaymentEntryState(
         destination = destination,
         entryMode = entryMode,
         exchangeRate = exchangeRate,
-        isRateFixed = isRateFixed
+        isRateFixed = isRateFixed,
+        pinRateOnEdit = isRatePinned
     )
 
     /**
@@ -173,6 +176,7 @@ data class PlannedPaymentEntryState(
         destination = result.destination,
         entryMode = result.entryMode,
         exchangeRate = result.exchangeRate,
-        isRateFixed = result.isRateFixed
+        isRateFixed = result.isRateFixed,
+        isRatePinned = result.pinRateOnEdit
     )
 }

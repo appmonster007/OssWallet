@@ -30,6 +30,8 @@ data class TemplateEntryState(
     val categoryName: String = "Unknown",
     val exchangeRate: BigDecimal = BigDecimal.ONE,
     val isRateFixed: Boolean = false,
+    // See TransactionEntryService.StateUpdateResult: only meaningful while isRateFixed.
+    val isRatePinned: Boolean = false,
     val note: String = "",
     val payee: String = "",
     val location: String = "",
@@ -145,7 +147,8 @@ data class TemplateEntryState(
         destination = destination,
         entryMode = entryMode,
         exchangeRate = exchangeRate,
-        isRateFixed = isRateFixed
+        isRateFixed = isRateFixed,
+        pinRateOnEdit = isRatePinned
     )
 
     /**
@@ -156,7 +159,8 @@ data class TemplateEntryState(
         destination = result.destination,
         entryMode = result.entryMode,
         exchangeRate = result.exchangeRate,
-        isRateFixed = result.isRateFixed
+        isRateFixed = result.isRateFixed,
+        isRatePinned = result.pinRateOnEdit
     )
 
     fun hasError(field: EntryField) = errors.contains(field)

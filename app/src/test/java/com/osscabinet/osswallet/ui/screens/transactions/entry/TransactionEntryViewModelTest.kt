@@ -287,6 +287,45 @@ class TransactionEntryViewModelTest {
         assertEquals(0, BigDecimal("170").compareTo(state4.targetAmount.toBD()))
     }
 
+    @Test
+    fun `a rate typed into the dialog keeps projecting the other leg on later amount edits`() = runTest(testDispatcher) {
+        backgroundScope.launch { viewModel.initialize() }
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onEvent(TransactionEntryEvent.SetTransactionType(EntryMode.TRANSFER))
+        viewModel.onEvent(TransactionEntryEvent.SetAccountId(mockAccount.id)) // USD
+        viewModel.onEvent(TransactionEntryEvent.SetTargetAccountId(mockToAccount.id)) // EUR (0.85)
+        viewModel.onEvent(TransactionEntryEvent.SetAmount("100"))
+        advanceUntilIdle()
+
+        // Type an explicit custom rate into the dialog.
+        viewModel.onEvent(TransactionEntryEvent.SetExchangeRate(BigDecimal("2")))
+        advanceUntilIdle()
+
+        val pinned = awaitState { it.isRateFixed }
+        assertTrue(pinned.isRatePinned)
+        assertEquals(0, BigDecimal("200").compareTo(pinned.targetAmount.toBD()))
+
+        // Editing source should recompute target using the pinned rate, not freeze it.
+        viewModel.onEvent(TransactionEntryEvent.SetAmount("50"))
+        advanceUntilIdle()
+
+        val afterSourceEdit = awaitState { it.amount.toBD().compareTo(BigDecimal("50")) == 0 }
+        assertEquals(0, BigDecimal("100").compareTo(afterSourceEdit.targetAmount.toBD()))
+        assertEquals(0, BigDecimal("2").compareTo(afterSourceEdit.exchangeRate))
+        assertTrue(afterSourceEdit.isRateFixed)
+        assertTrue(afterSourceEdit.isRatePinned)
+
+        // Editing target should recompute source using the same pinned rate.
+        viewModel.onEvent(TransactionEntryEvent.SetTargetAmount("40"))
+        advanceUntilIdle()
+
+        val afterTargetEdit = awaitState { it.targetAmount.toBD().compareTo(BigDecimal("40")) == 0 }
+        assertEquals(0, BigDecimal("20").compareTo(afterTargetEdit.amount.toBD()))
+        assertEquals(0, BigDecimal("2").compareTo(afterTargetEdit.exchangeRate))
+    }
+
     // F-2: clearPrefillDto clears prefillDto from state
     @Test
     fun `clearPrefillDto sets prefillDto to null`() = runTest(testDispatcher) {

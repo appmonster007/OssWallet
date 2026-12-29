@@ -161,6 +161,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
             isRateFixed = template.isRateFixed,
+            isRatePinned = template.isRateFixed,
             recurrenceType = schedule.recurrenceRule.type,
             recurrenceInterval = schedule.recurrenceRule.interval,
             dayOfWeek = schedule.recurrenceRule.dayOfWeek,
@@ -242,6 +243,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             plannedPaymentStatus = existing.status,
             exchangeRate = existing.transferRate,
             isRateFixed = existing.isRateFixed,
+            isRatePinned = existing.isRateFixed,
             isNumpadVisible = false // Never auto-open in edit mode
         )
     }
@@ -321,7 +323,8 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                     s.copy(
                         source = s.source.copy(currency = event.currency),
                         destination = s.destination.copy(currency = nextTarget),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -333,7 +336,8 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                     s.copy(
                         destination = s.destination.copy(currency = event.currency ?: ""),
                         source = s.source.copy(currency = nextSource ?: s.currency),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -430,7 +434,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             }
 
             is PlannedPaymentEntryEvent.ToggleRateMode -> {
-                _state.update { it.copy(isRateFixed = !it.isRateFixed) }
+                _state.update { it.copy(isRateFixed = !it.isRateFixed, isRatePinned = false) }
                 recalculateUnlessRateFixed()
             }
 
@@ -462,6 +466,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
         )
         return copy(
             isRateFixed = true,
+            isRatePinned = true,
             exchangeRate = rate,
             destination = destination.copy(amount = sync.targetAmount.stripTrailingZeros().toPlainString())
         )
@@ -487,6 +492,7 @@ class PlannedPaymentEntryViewModel @Inject constructor(
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
             isRateFixed = template.isRateFixed,
+            isRatePinned = template.isRateFixed,
             payee = template.payee ?: "",
             note = template.note ?: "",
             paymentMethod = template.paymentMethod ?: PaymentMethod.CASH,
@@ -525,7 +531,8 @@ class PlannedPaymentEntryViewModel @Inject constructor(
                 entryMode = result.newMode,
                 source = result.source,
                 destination = result.destination,
-                isRateFixed = if (newMode != EntryMode.TRANSFER) false else state.isRateFixed
+                isRateFixed = if (newMode != EntryMode.TRANSFER) false else state.isRateFixed,
+                isRatePinned = if (newMode != EntryMode.TRANSFER) false else state.isRatePinned
             )
         }
         if (newMode == EntryMode.TRANSFER) recalculateExchangeRate()

@@ -183,6 +183,9 @@ class TemplateEntryViewModel @Inject constructor(
             entryMode = template.entryMode,
             exchangeRate = template.transferRate,
             isRateFixed = template.isRateFixed,
+            // A stored fixed rate is a single value, not "both legs typed independently" -
+            // treat it as pinned so further edits keep projecting from it.
+            isRatePinned = template.isRateFixed,
             note = template.note ?: "",
             payee = template.payee ?: "",
             location = template.location ?: "",
@@ -240,7 +243,8 @@ class TemplateEntryViewModel @Inject constructor(
                     s.copy(
                         source = s.source.copy(currency = event.currency),
                         destination = s.destination.copy(currency = nextTarget),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -252,7 +256,8 @@ class TemplateEntryViewModel @Inject constructor(
                     s.copy(
                         destination = s.destination.copy(currency = event.currency),
                         source = s.source.copy(currency = nextSource),
-                        isRateFixed = false
+                        isRateFixed = false,
+                        isRatePinned = false
                     )
                 }
                 recalculateExchangeRate()
@@ -325,7 +330,7 @@ class TemplateEntryViewModel @Inject constructor(
             }
 
             is TemplateEntryEvent.ToggleRateMode -> {
-                _state.update { it.copy(isRateFixed = !it.isRateFixed) }
+                _state.update { it.copy(isRateFixed = !it.isRateFixed, isRatePinned = false) }
                 recalculateUnlessRateFixed()
             }
 
@@ -357,6 +362,7 @@ class TemplateEntryViewModel @Inject constructor(
         )
         return copy(
             isRateFixed = true,
+            isRatePinned = true,
             exchangeRate = rate,
             destination = destination.copy(amount = sync.targetAmount.stripTrailingZeros().toPlainString())
         )
@@ -391,7 +397,8 @@ class TemplateEntryViewModel @Inject constructor(
                 entryMode = result.newMode,
                 source = result.source,
                 destination = result.destination,
-                isRateFixed = false
+                isRateFixed = false,
+                isRatePinned = false
             )
         }
         if (newMode == EntryMode.TRANSFER) recalculateExchangeRate()

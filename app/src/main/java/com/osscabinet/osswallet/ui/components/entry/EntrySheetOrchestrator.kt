@@ -126,6 +126,8 @@ fun EntrySheetOrchestrator(
     if (sheetState.showExchangeRate) {
         ExchangeRateDialog(
             initialRate = currentExchangeRate,
+            sourceCurrency = selectedCurrency,
+            targetCurrency = selectedTargetCurrency,
             onConfirm = { onExchangeRateChange(it); onDismissSheet(null) },
             onDismiss = { onDismissSheet(null) }
         )

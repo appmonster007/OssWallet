@@ -395,13 +395,22 @@ object TransactionEntryService {
 
     /**
      * Shared result for state-updating logic.
+     *
+     * [isRateFixed] alone is ambiguous between two different user intents once locked:
+     * - Decoupled (the default when locked via the plain toggle, [pinRateOnEdit] = false):
+     *   the user already knows both leg amounts (e.g. from a receipt) and wants to type each
+     *   independently; the displayed rate is just derived from whatever the two amounts are.
+     * - Rate-pinned ([pinRateOnEdit] = true, set when a custom rate is typed into the exchange
+     *   rate dialog): the user knows the exact rate and wants it kept constant, so editing
+     *   either leg should recompute the other leg from that rate - not freeze it.
      */
     data class StateUpdateResult(
         val source: TransactionSide,
         val destination: TransactionSide,
         val entryMode: EntryMode,
         val exchangeRate: BigDecimal,
-        val isRateFixed: Boolean
+        val isRateFixed: Boolean,
+        val pinRateOnEdit: Boolean = false
     )
 
     /**
@@ -454,7 +463,8 @@ object TransactionEntryService {
             targetCurrency = currentState.destination.currency,
             isFixed = currentState.isRateFixed,
             activeSide = AmountEditingSide.SOURCE,
-            exchangeRates = exchangeRates
+            exchangeRates = exchangeRates,
+            pinnedRate = if (currentState.pinRateOnEdit) currentState.exchangeRate else null
         )
 
         return currentState.copy(
@@ -488,7 +498,8 @@ object TransactionEntryService {
             targetCurrency = currentState.destination.currency,
             isFixed = currentState.isRateFixed,
             activeSide = AmountEditingSide.TARGET,
-            exchangeRates = exchangeRates
+            exchangeRates = exchangeRates,
+            pinnedRate = if (currentState.pinRateOnEdit) currentState.exchangeRate else null
         )
 
         return currentState.copy(
@@ -592,7 +603,7 @@ object TransactionEntryService {
     ): StateUpdateResult {
         val currencyChanged = after.source.currency != before.source.currency ||
             after.destination.currency != before.destination.currency
-        return if (currencyChanged) after.copy(isRateFixed = false) else after
+        return if (currencyChanged) after.copy(isRateFixed = false, pinRateOnEdit = false) else after
     }
 
     /**
@@ -635,12 +646,30 @@ object TransactionEntryService {
         targetCurrency: String,
         isFixed: Boolean,
         activeSide: AmountEditingSide,
-        exchangeRates: ExchangeRateSnapshot
+        exchangeRates: ExchangeRateSnapshot,
+        pinnedRate: BigDecimal? = null
     ): TransferSyncResult {
         val marketRate = getMarketRate(sourceCurrency, targetCurrency, exchangeRates)
 
-        return if (isFixed) {
-            // FIXED MODE: Amounts are decoupled. Implied rate is calculated from current amounts.
+        return if (pinnedRate != null) {
+            // RATE-PINNED MODE: same projection as AUTO, but against the user's pinned rate
+            // instead of the live market rate - the rate stays constant across edits.
+            if (activeSide == AmountEditingSide.TARGET) {
+                TransferSyncResult(
+                    sourceAmount = calculateSourceAmountValue(targetAmount, pinnedRate),
+                    targetAmount = targetAmount,
+                    impliedRate = pinnedRate
+                )
+            } else {
+                TransferSyncResult(
+                    sourceAmount = sourceAmount,
+                    targetAmount = calculateTargetAmountValue(sourceAmount, pinnedRate),
+                    impliedRate = pinnedRate
+                )
+            }
+        } else if (isFixed) {
+            // DECOUPLED MODE: amounts are independently editable. Implied rate is calculated
+            // from current amounts, purely for display.
             val implied = if (sourceAmount.signum() != 0) {
                 targetAmount.divide(sourceAmount, 8, RoundingMode.HALF_UP).stripTrailingZeros()
             } else BigDecimal.ONE

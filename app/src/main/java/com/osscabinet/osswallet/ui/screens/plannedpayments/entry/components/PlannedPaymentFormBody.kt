@@ -157,6 +157,7 @@ fun PlannedPaymentFormBody(
                 targetAccountId = state.targetAccountId,
                 transferRate = state.exchangeRate,
                 isRateFixed = state.isRateFixed,
+                isRatePinned = state.isRatePinned,
                 onToggleRateMode = { onEvent(PlannedPaymentEntryEvent.ToggleRateMode) },
                 onExchangeRateClick = { onEvent(PlannedPaymentEntryEvent.ShowExchangeRateDialog(true)) },
                 onSwapClick = if (state.isTransfer &&

@@ -168,6 +168,7 @@ private fun ImpactHeader(state: TransactionEntryState, onEvent: (TransactionEntr
         targetAccountId = state.targetAccount?.id,
         transferRate = state.exchangeRate,
         isRateFixed = state.isRateFixed,
+        isRatePinned = state.isRatePinned,
         onExchangeRateClick = { onEvent(TransactionEntryEvent.ShowExchangeRateDialog(true)) },
         onToggleRateMode = { onEvent(TransactionEntryEvent.ToggleRateMode) },
         isSplitMode = state.isSplitMode,

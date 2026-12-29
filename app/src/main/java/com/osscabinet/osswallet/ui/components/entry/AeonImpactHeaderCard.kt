@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
@@ -55,21 +56,46 @@ import java.math.RoundingMode
 
 /**
  * Pill component for displaying and toggling exchange rate mode.
+ *
+ * Three distinct states, each with its own icon and text label so the mode is legible at a
+ * glance rather than only a subtle icon-tint difference:
+ * - Auto (not fixed): both amounts follow the live market rate.
+ * - Manual (fixed, not pinned): both amounts are independently editable; the rate shown is
+ *   just derived from whatever they currently are.
+ * - Pinned (fixed and pinned, set via the rate dialog): editing either amount recomputes the
+ *   other from this exact rate.
  */
 @Composable
 fun ExchangeRatePill(
     rate: BigDecimal,
     isFixed: Boolean,
+    isPinned: Boolean = false,
     onClick: () -> Unit,
     onToggleMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val modeIcon = when {
+        isFixed && isPinned -> Icons.Rounded.Lock
+        isFixed -> Icons.Rounded.SyncDisabled
+        else -> Icons.Rounded.Sync
+    }
+    val modeLabel = when {
+        isFixed && isPinned -> "Pinned"
+        isFixed -> "Manual"
+        else -> "Auto"
+    }
+    val modeDescription = when {
+        isFixed && isPinned -> "Rate pinned - tap to switch to Auto"
+        isFixed -> "Manual mode - tap to switch to Auto"
+        else -> "Auto mode - tap to lock"
+    }
+
     Surface(
         shape = RoundedCornerShape(AeonTheme.dimensions.componentCornerRadius),
-        color = AppColors.primary.copy(alpha = 0.08f),
+        color = if (isFixed) AppColors.primary.copy(alpha = 0.16f) else AppColors.primary.copy(alpha = 0.08f),
         border = BorderStroke(
-            (AeonTheme.dimensions.spacingXs / 8),
-            AppColors.primary.copy(alpha = 0.15f)
+            (AeonTheme.dimensions.spacingXs / 8) * (if (isFixed) 2 else 1),
+            AppColors.primary.copy(alpha = if (isFixed) 0.35f else 0.15f)
         ),
         modifier = modifier
     ) {
@@ -109,21 +135,28 @@ fun ExchangeRatePill(
                 color = AppColors.primary.copy(alpha = 0.2f)
             )
 
-            // Mode Toggle (Right side)
-            Box(
+            // Mode Toggle (Right side) - icon AND text label, so the mode doesn't rely on a
+            // subtle tint difference alone to be legible.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AeonTheme.dimensions.spacingXs),
                 modifier = Modifier
                     .clickable { onToggleMode() }
                     .padding(
-                        horizontal = AeonTheme.dimensions.spacingSm,
+                        horizontal = AeonTheme.dimensions.spacingMd,
                         vertical = AeonTheme.dimensions.spacingSm
-                    ),
-                contentAlignment = Alignment.Center
+                    )
             ) {
                 Icon(
-                    imageVector = if (isFixed) Icons.Rounded.SyncDisabled else Icons.Rounded.Sync,
-                    contentDescription = if (isFixed) "Manual Mode" else "Auto Mode",
+                    imageVector = modeIcon,
+                    contentDescription = modeDescription,
                     modifier = Modifier.size(AeonTheme.dimensions.iconSizeSm),
                     tint = if (isFixed) AppColors.primary else AppColors.primary.copy(alpha = 0.6f)
+                )
+                Text(
+                    text = modeLabel,
+                    style = AppTextStyles.chipLabel,
+                    color = if (isFixed) AppColors.primary else AppColors.primary.copy(alpha = 0.6f)
                 )
             }
         }
@@ -161,6 +194,7 @@ fun AeonImpactHeaderCard(
     targetAccountId: String? = null,
     transferRate: BigDecimal = BigDecimal.ONE,
     isRateFixed: Boolean = false,
+    isRatePinned: Boolean = false,
     onExchangeRateClick: () -> Unit = {},
     onToggleRateMode: () -> Unit = {},
     isSplitMode: Boolean = false,
@@ -233,7 +267,10 @@ fun AeonImpactHeaderCard(
         isTransfer = isTransfer,
         targetAccountId = targetAccountId,
         transferRate = transferRate,
+        isRateFixed = isRateFixed,
+        isRatePinned = isRatePinned,
         onExchangeRateClick = onExchangeRateClick,
+        onToggleRateMode = onToggleRateMode,
         isSplitMode = isSplitMode,
         onSplitClick = onSplitClick,
         onSwapClick = onSwapClick,
@@ -262,6 +299,7 @@ fun <T> AeonImpactHeaderCard(
     targetAccountId: String? = null,
     transferRate: BigDecimal = BigDecimal.ONE,
     isRateFixed: Boolean = false,
+    isRatePinned: Boolean = false,
     onExchangeRateClick: () -> Unit = {},
     onToggleRateMode: () -> Unit = {},
     isSplitMode: Boolean = false,
@@ -338,6 +376,7 @@ fun <T> AeonImpactHeaderCard(
                 ExchangeRatePill(
                     rate = transferRate,
                     isFixed = isRateFixed,
+                    isPinned = isRatePinned,
                     onClick = onExchangeRateClick,
                     onToggleMode = onToggleRateMode
                 )

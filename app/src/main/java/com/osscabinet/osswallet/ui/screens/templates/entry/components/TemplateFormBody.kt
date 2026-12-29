@@ -137,6 +137,7 @@ fun TemplateFormBody(
                 targetAccountId = state.targetAccountId,
                 transferRate = state.exchangeRate,
                 isRateFixed = state.isRateFixed,
+                isRatePinned = state.isRatePinned,
                 onToggleRateMode = { onEvent(TemplateEntryEvent.ToggleRateMode) },
                 onExchangeRateClick = { onEvent(TemplateEntryEvent.ShowExchangeRateDialog(true)) },
                 onSwapClick = if (state.isTransfer &&

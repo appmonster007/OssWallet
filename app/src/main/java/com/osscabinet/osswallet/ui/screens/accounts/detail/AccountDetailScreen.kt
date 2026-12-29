@@ -253,7 +253,6 @@ fun AccountDetailScreen(
     BackHandler(enabled = editingCardId != null) { editingCardId = null }
 
     val accountDetailCardsConfig by accountDetailViewModel.cardsConfig.collectAsStateWithLifecycle()
-    val accountDetailCardDataMap by accountDetailViewModel.cardDataMap.collectAsStateWithLifecycle()
     val pillHeight = AeonSize.D64.value
 
     if (showSettingsDialog && uiState is AccountDetailUiState.Success) {
@@ -410,7 +409,7 @@ fun AccountDetailScreen(
                                                     state = state,
                                                     cardsConfig = accountDetailCardsConfig,
                                                     accountDetailViewModel = accountDetailViewModel,
-                                                    cardDataMap = accountDetailCardDataMap,
+                                                    cardDataMap = state.cardDataMap,
                                                     onRecordsClick = actions.onRecordsClick,
                                                     savedFilters = savedFilters,
                                                     transactionViewModel = transactionViewModel,

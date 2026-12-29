@@ -400,16 +400,17 @@ fun BudgetDetailContent(
                                         }
                                     }
                                 } else {
+                                    // capToRecentFeed = false (default): every matching
+                                    // transaction for this budget renders, not a preview feed.
                                     val budgetListState = remember(
-                                        budgetTransactions,
+                                        budgetFilter,
                                         absoluteTransactionsWithBalance,
                                         baseCurrency,
                                         allTags
                                     ) {
-                                        val groups = TimelineService.getGroupedData(
-                                            transactions = budgetTransactions,
+                                        val listState = TransactionFilterService.buildActivityFeedListState(
+                                            scopeFilter = budgetFilter,
                                             absoluteHistory = absoluteTransactionsWithBalance,
-                                            groupingType = com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType.BY_DAY,
                                             accounts = accounts,
                                             categories = categoriesList,
                                             allTags = allTags,
@@ -417,10 +418,7 @@ fun BudgetDetailContent(
                                             exchangeRates = exchangeRates
                                         )
                                         com.osscabinet.ossWallet.ui.mapper.TransactionUiMapper.mapToUiState(
-                                            domainState = TransactionListState(
-                                                groups = groups,
-                                                isEmpty = groups.isEmpty()
-                                            ),
+                                            domainState = listState,
                                             baseCurrency = baseCurrency
                                         )
                                     }

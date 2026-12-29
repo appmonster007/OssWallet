@@ -526,6 +526,8 @@ object CardAggregationService {
         val effectiveFilter = mergedFilter.copy(
             accountIds = mergedFilter.accountIds ?: input.effectiveAccountIds
         )
+        // 200 must stay well above TimelineService.RecentFeedPolicy.MINIMUM_COUNT: capToRecentFeed()
+        // below extends the feed to cover the trailing WINDOW_DAYS, but only within what's fetched here.
         val txs = queryService.observeFilteredTransactions(profileId, effectiveFilter, limit = 200).first()
 
         val startingBalances: Map<String, BigDecimal> = if (txs.isNotEmpty()) {
@@ -559,7 +561,7 @@ object CardAggregationService {
             .sortedByDescending { it.transaction.timestamp }
 
         val groups = TimelineService.getGroupedData(
-            transactions = transactionsWithBalance.take(20),
+            transactions = TimelineService.capToRecentFeed(transactionsWithBalance),
             absoluteHistory = transactionsWithBalance,
             groupingType = config.groupBy,
             accounts = input.accounts,
@@ -568,9 +570,6 @@ object CardAggregationService {
             baseCurrency = input.targetCurrency,
             exchangeRates = input.exchangeRates,
             allTxnBreakdown = config.allTxnBreakdown,
-            // transactionsWithBalance already carries this card's own filter (effectiveFilter),
-            // just not the take(20) render cap, so a day's total still counts rows pushed off
-            // the rendered slice by newer activity instead of silently dropping them.
             totalsBasis = transactionsWithBalance,
         )
 

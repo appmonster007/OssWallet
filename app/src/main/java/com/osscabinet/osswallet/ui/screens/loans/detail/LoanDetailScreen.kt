@@ -142,6 +142,7 @@ fun LoanDetailScreen(
     val accounts by accountViewModel.accounts.collectAsStateWithLifecycle()
     val allTags by transactionViewModel.allTags.collectAsStateWithLifecycle()
     val absoluteTransactionsWithBalance by transactionViewModel.absoluteTransactionsWithBalance.collectAsStateWithLifecycle()
+    val exchangeRates by transactionViewModel.exchangeRates.collectAsStateWithLifecycle()
     val revealedCardIds by transactionViewModel.revealedCardIdsList.collectAsStateWithLifecycle()
 
     val selectedOffsets by viewModel.selectedOffsets.collectAsStateWithLifecycle()
@@ -184,6 +185,7 @@ fun LoanDetailScreen(
         categoriesList = categoriesList,
         allTags = allTags,
         baseCurrency = config.baseCurrency,
+        exchangeRates = exchangeRates,
         revealedCardIds = revealedCardIds,
         recentActivitiesBreakdown = recentActivitiesBreakdown,
         onEditClick = actions.onEditClick,
@@ -246,6 +248,7 @@ fun LoanDetailContent(
     categoriesList: List<Category>,
     allTags: List<Tag>,
     baseCurrency: String,
+    exchangeRates: com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot,
     revealedCardIds: List<String>,
     recentActivitiesBreakdown: Boolean,
     onEditClick: () -> Unit,
@@ -330,27 +333,26 @@ fun LoanDetailContent(
                                         }
                                     }
                                 } else {
+                                    // capToRecentFeed = false (default): every matching
+                                    // transaction for this loan renders, not a preview feed.
                                     val loanListState = remember(
-                                        loanTransactions,
+                                        loanFilter,
                                         absoluteTransactionsWithBalance,
                                         baseCurrency,
+                                        exchangeRates,
                                         allTags
                                     ) {
-                                        val groups = TimelineService.getGroupedData(
-                                            transactions = loanTransactions,
+                                        val listState = TransactionFilterService.buildActivityFeedListState(
+                                            scopeFilter = loanFilter,
                                             absoluteHistory = absoluteTransactionsWithBalance,
-                                            groupingType = com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType.BY_DAY,
                                             accounts = accounts,
                                             categories = categoriesList,
                                             allTags = allTags,
                                             baseCurrency = baseCurrency,
-                                            exchangeRates = com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot.EMPTY
+                                            exchangeRates = exchangeRates
                                         )
                                         com.osscabinet.ossWallet.ui.mapper.TransactionUiMapper.mapToUiState(
-                                            domainState = TransactionListState(
-                                                groups = groups,
-                                                isEmpty = groups.isEmpty()
-                                            ),
+                                            domainState = listState,
                                             baseCurrency = baseCurrency
                                         )
                                     }
@@ -475,6 +477,7 @@ fun LoanDetailPreview() {
             categoriesList = emptyList(),
             allTags = emptyList(),
             baseCurrency = "USD",
+            exchangeRates = com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot.EMPTY,
             revealedCardIds = emptyList(),
             recentActivitiesBreakdown = false,
             onEditClick = {},

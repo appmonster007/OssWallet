@@ -158,6 +158,41 @@ object TimelineService {
     }
 
     /**
+     * Shared "recent activity" feed policy for Dashboard's Recent Activities and Account
+     * Detail's Transactions tab: show at least [MINIMUM_COUNT] transactions, extended to
+     * cover the full trailing [WINDOW_DAYS] days whenever that window holds more than
+     * [MINIMUM_COUNT]. Keeping both constants here instead of duplicated per-screen literals
+     * is what keeps the two screens from drifting back into inconsistent behavior.
+     */
+    object RecentFeedPolicy {
+        const val MINIMUM_COUNT = 20
+        const val WINDOW_DAYS = 7L
+    }
+
+    /**
+     * Caps [sortedDescending] (must already be sorted most-recent-first, e.g. via
+     * [java.util.List.sortedByDescending] on timestamp) to the larger of [minimumCount] items
+     * or every item within the trailing [windowDays] days of [referenceTime]. Shared by
+     * Dashboard's Recent Activities and Account Detail's Transactions tab so the two screens
+     * apply one windowing rule instead of each hardcoding their own cutoff.
+     */
+    fun capToRecentFeed(
+        sortedDescending: List<TransactionWithBalance>,
+        minimumCount: Int = RecentFeedPolicy.MINIMUM_COUNT,
+        windowDays: Long = RecentFeedPolicy.WINDOW_DAYS,
+        referenceTime: Long = System.currentTimeMillis()
+    ): List<TransactionWithBalance> {
+        if (sortedDescending.size <= minimumCount) return sortedDescending
+        val cutoff = referenceTime - windowDays * MILLIS_PER_DAY
+        val withinWindowCount = sortedDescending
+            .indexOfFirst { it.transaction.timestamp < cutoff }
+            .let { if (it == -1) sortedDescending.size else it }
+        return sortedDescending.take(maxOf(minimumCount, withinWindowCount))
+    }
+
+    private const val MILLIS_PER_DAY = 24 * 60 * 60 * 1000L
+
+    /**
      * Extracts the date range from a timeline range.
      */
     fun getDateRange(
@@ -343,8 +378,13 @@ object TimelineService {
         return when (groupingType) {
             TransactionGroupingType.BY_DAY -> date.toString()
             TransactionGroupingType.BY_WEEK -> {
+                // weekBasedYear, not the plain calendar year: a late-December date can fall in
+                // week 1 of the next week-based year, and an early-January date can fall in the
+                // last week of the previous one. Mixing the two fields here produced a key whose
+                // year didn't match its own week number near that boundary.
+                val weekBasedYear = date.get(weekFields.weekBasedYear())
                 val weekOfYear = date.get(weekFields.weekOfWeekBasedYear())
-                "${date.year}-W${weekOfYear.toString().padStart(2, '0')}"
+                "$weekBasedYear-W${weekOfYear.toString().padStart(2, '0')}"
             }
         }
     }
@@ -638,9 +678,13 @@ object TimelineService {
             TransactionGroupingType.BY_DAY -> LocalDate.parse(key).format(dateFormatter)
             TransactionGroupingType.BY_WEEK -> {
                 val parts = key.split("-W")
-                val year = parts[0].toInt()
+                val weekBasedYear = parts[0].toInt()
                 val week = parts[1].toInt()
-                val start = LocalDate.now(systemZoneId).withYear(year)
+                // Set weekBasedYear (matching the field getGroupKey built this key from) before
+                // weekOfWeekBasedYear, not the plain calendar year via withYear() - setting the
+                // wrong field here is what let the header's printed year drift from the key's.
+                val start = LocalDate.now(systemZoneId)
+                    .with(weekFields.weekBasedYear(), weekBasedYear.toLong())
                     .with(weekFields.weekOfWeekBasedYear(), week.toLong())
                     .with(weekFields.dayOfWeek(), 1)
                 "${start.format(shortDateFormatter)} - ${start.plusDays(6).format(dateFormatter)}"

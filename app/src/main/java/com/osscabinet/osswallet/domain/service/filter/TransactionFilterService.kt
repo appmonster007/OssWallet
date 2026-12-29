@@ -1,10 +1,17 @@
 package com.osscabinet.ossWallet.domain.service.filter
 
+import com.osscabinet.ossWallet.domain.model.Account
+import com.osscabinet.ossWallet.domain.model.Category
+import com.osscabinet.ossWallet.domain.model.Tag
 import com.osscabinet.ossWallet.domain.model.Transaction
 import com.osscabinet.ossWallet.domain.model.TransactionFilter
+import com.osscabinet.ossWallet.domain.model.TransactionListState
 import com.osscabinet.ossWallet.domain.model.TransactionWithBalance
+import com.osscabinet.ossWallet.domain.model.UpcomingPaymentItem
 import com.osscabinet.ossWallet.domain.model.isTransfer
+import com.osscabinet.ossWallet.domain.model.settings.TransactionGroupingType
 import com.osscabinet.ossWallet.domain.model.timeline.TimelineRange
+import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
 import com.osscabinet.ossWallet.domain.service.timeline.TimelineService
 import com.osscabinet.ossWallet.domain.util.toSmartRegex
 
@@ -141,6 +148,58 @@ object TransactionFilterService {
         val now = System.currentTimeMillis()
 
         return items.filter { matches(it.transaction, filter, startTime, endTime, now, excludeInternalTransfers) }
+    }
+
+    /**
+     * Shared "transactions tab" pipeline: filter -> optional recent-feed cap -> group.
+     *
+     * Every screen with a scoped transaction feed (Dashboard Recent Activities, Account Detail,
+     * Budget Detail, Loan Detail) needs the same three steps applied to its own slice of
+     * [absoluteHistory] - only [scopeFilter], [groupingType] and whether to cap to a recent
+     * window differ per screen. Before this existed, each screen re-implemented this
+     * combination separately and drifted: one screen's grouping had a key-collision bug another
+     * didn't share, another's render cap forgot to pass totalsBasis so day totals silently
+     * dropped capped-out rows. Call this instead of composing [filterTransactionsWithBalance],
+     * [TimelineService.capToRecentFeed] and [TimelineService.getGroupedData] by hand.
+     *
+     * @param capToRecentFeed when true, applies [TimelineService.capToRecentFeed] (Dashboard,
+     *   Account Detail): a bounded recent-activity preview, not the full matching history.
+     *   When false (Budget Detail, Loan Detail), every matching transaction renders - these
+     *   screens are "show me everything related to this budget/loan", not a preview feed.
+     */
+    fun buildActivityFeedListState(
+        scopeFilter: TransactionFilter,
+        absoluteHistory: List<TransactionWithBalance>,
+        accounts: List<Account>,
+        categories: List<Category>,
+        allTags: List<Tag> = emptyList(),
+        linkedTransactionIds: Map<Long, List<Long>> = emptyMap(),
+        plannedPayments: List<UpcomingPaymentItem> = emptyList(),
+        baseCurrency: String,
+        exchangeRates: ExchangeRateSnapshot,
+        groupingType: TransactionGroupingType = TransactionGroupingType.BY_DAY,
+        capToRecentFeed: Boolean = false,
+        excludeInternalTransfers: Boolean = false
+    ): TransactionListState {
+        val filtered = filterTransactionsWithBalance(absoluteHistory, scopeFilter, excludeInternalTransfers)
+        val rendered = if (capToRecentFeed) TimelineService.capToRecentFeed(filtered) else filtered
+
+        val groups = TimelineService.getGroupedData(
+            transactions = rendered,
+            absoluteHistory = absoluteHistory,
+            groupingType = groupingType,
+            accounts = accounts,
+            categories = categories,
+            allTags = allTags,
+            baseCurrency = baseCurrency,
+            exchangeRates = exchangeRates,
+            plannedPayments = plannedPayments,
+            linkedTransactionIds = linkedTransactionIds,
+            // Only needed when capToRecentFeed trims rows out of `rendered` - matches
+            // TimelineService.getGroupedData's own contract for totalsBasis.
+            totalsBasis = if (capToRecentFeed) filtered else null
+        )
+        return TransactionListState(groups = groups, isEmpty = groups.isEmpty())
     }
 
     /**

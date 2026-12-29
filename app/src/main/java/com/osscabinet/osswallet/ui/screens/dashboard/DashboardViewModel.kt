@@ -43,6 +43,7 @@ import com.osscabinet.ossWallet.domain.repository.TagRepository
 import com.osscabinet.ossWallet.domain.repository.TemplateRepository
 import com.osscabinet.ossWallet.domain.service.category.CategoryHierarchyCache
 import com.osscabinet.ossWallet.domain.service.currency.ExchangeRateSnapshot
+import com.osscabinet.ossWallet.domain.service.filter.TransactionFilterService
 import com.osscabinet.ossWallet.domain.service.management.TransactionManager
 import com.osscabinet.ossWallet.domain.service.timeline.TimelineService
 import com.osscabinet.ossWallet.domain.usecase.TransactionUseCases
@@ -390,21 +391,17 @@ class DashboardViewModel @Inject constructor(
                     .map { result: Result<List<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>> ->
                         val transactionsWithBalance = result.getOrNull() ?: emptyList()
 
-                        val visibleGroups = TimelineService.getGroupedData(
-                            transactions = transactionsWithBalance.take(20),
+                        val visibleGroups = TransactionFilterService.buildActivityFeedListState(
+                            scopeFilter = TransactionFilter(),
                             absoluteHistory = transactionsWithBalance,
-                            groupingType = TransactionGroupingType.BY_DAY,
                             accounts = snapshot.accounts,
                             categories = snapshot.categories,
-                            allTags = emptyList(),
                             baseCurrency = snapshot.currency.baseCode,
                             exchangeRates = snapshot.currency.rates,
                             linkedTransactionIds = snapshot.links,
-                            // transactionsWithBalance carries the same (default/no) filter as the
-                            // take(20) render cap, just uncapped - a day's total must still count
-                            // rows pushed off the rendered slice by newer activity.
-                            totalsBasis = transactionsWithBalance,
-                        )
+                            groupingType = TransactionGroupingType.BY_DAY,
+                            capToRecentFeed = true
+                        ).groups
                         StructuralState(
                             snapshot,
                             CategoryHierarchyCache.build(snapshot.categories),
@@ -777,6 +774,10 @@ class DashboardViewModel @Inject constructor(
     }
 
     private companion object {
+        // Must stay well above TimelineService.RecentFeedPolicy.MINIMUM_COUNT: capToRecentFeed()
+        // extends the feed to cover the trailing WINDOW_DAYS, but only within whatever this DB
+        // query already fetched - a profile with more than this many transactions in that window
+        // would be silently truncated.
         const val DASHBOARD_TRANSACTION_FEED_LIMIT = 100
     }
 }

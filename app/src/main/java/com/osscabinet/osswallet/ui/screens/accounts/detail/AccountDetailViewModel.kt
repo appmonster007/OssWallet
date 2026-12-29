@@ -34,29 +34,27 @@ import com.osscabinet.ossWallet.domain.usecase.TransactionUseCases
 import com.osscabinet.ossWallet.ui.util.BaseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
-import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
-import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -143,41 +141,87 @@ class AccountDetailViewModel @Inject constructor(
         val filter: TransactionFilter
     )
 
-    // cardsConfig is observed separately by the screen — removing it from this combine prevents
-    // a full account data rebuild on every card filter change.
-    val uiState: StateFlow<AccountDetailUiState> = settingsRepository.currentProfileId
-        .flatMapLatest { profileId ->
+    /**
+     * Account + filter data pipeline only - no cardsConfig. A card-only change (reorder, add,
+     * per-card setting) must not re-query/re-group this account's transaction history, so card
+     * computation is combined with this Flow further below rather than folded into it.
+     */
+    private fun listPipeline(profileId: Int): Flow<AccountDetailUiState> =
+        combine(
             combine(
-                combine(
-                    accountRepository.getAllAccounts(profileId),
-                    transactionUseCases.getLatestTransactionVersion(profileId),
-                    categoryRepository.getAllCategories(profileId),
-                    tagRepository.getAllTags(),
-                    transactionUseCases.getAllTransactionLinks()
-                ) { acc, version, cat, tags, links ->
-                    DomainSnapshot(acc, version ?: 0L, cat, tags, links)
-                }.distinctUntilChanged(),
-                combine(
-                    computationRepository.exchangeRatesSnapshot,
-                    computationRepository.selectedCurrency,
-                    computationRepository.hasLoadedExchangeRates,
-                    settingsRepository.recordsSettings,
-                    filter
-                ) { rates, base, loaded, settings, currentFilter ->
-                    ConfigSnapshot(rates, base, loaded, settings, currentFilter)
-                }.distinctUntilChanged()
-            ) { domain, config ->
-                domain to config
-            }.flatMapLatest { (domain, config) ->
-                val account = domain.accounts.find { it.id == accountId }
-                if (account == null) {
-                    return@flatMapLatest kotlinx.coroutines.flow.flowOf(AccountDetailUiState.Error("Account not found"))
-                }
+                accountRepository.getAllAccounts(profileId),
+                transactionUseCases.getLatestTransactionVersion(profileId),
+                categoryRepository.getAllCategories(profileId),
+                tagRepository.getAllTags(),
+                transactionUseCases.getAllTransactionLinks()
+            ) { acc, version, cat, tags, links ->
+                DomainSnapshot(acc, version ?: 0L, cat, tags, links)
+            }.distinctUntilChanged(),
+            combine(
+                computationRepository.exchangeRatesSnapshot,
+                computationRepository.selectedCurrency,
+                computationRepository.hasLoadedExchangeRates,
+                settingsRepository.recordsSettings,
+                filter
+            ) { rates, base, loaded, settings, currentFilter ->
+                ConfigSnapshot(rates, base, loaded, settings, currentFilter)
+            }.distinctUntilChanged()
+        ) { domain, config ->
+            domain to config
+        }.flatMapLatest { (domain, config) ->
+            val account = domain.accounts.find { it.id == accountId }
+            if (account == null) {
+                return@flatMapLatest flowOf(AccountDetailUiState.Error("Account not found"))
+            }
 
-                val initialSuccess = AccountDetailUiState.Success(
+            val initialSuccess = AccountDetailUiState.Success(
+                profileId = profileId,
+                account = account,
+                listState = TransactionListState(groups = emptyList(), isEmpty = true),
+                allCategories = domain.categories,
+                allTags = domain.tags,
+                baseCurrency = config.baseCurrency,
+                exchangeRates = config.rates,
+                showPlannedPayments = config.settings.showPlannedPayments,
+                useNoteAsHeader = config.settings.useNoteAsHeader,
+                currentFilter = config.filter,
+                version = domain.version
+            )
+
+            // No hasLoadedRates gate: CurrencyService already degrades to the unconverted
+            // amount when a rate is missing, so transactions must still show up before rates
+            // are ever fetched (fresh install, or FX conversion disabled).
+            transactionUseCases.observeHistoryWithBalances(
+                profileId = profileId,
+                filter = TransactionFilter(
+                    accountIds = setOf(accountId),
+                    timelineRange = TimelineRange.AllTime(excludeFuture = false)
+                ),
+                baseCurrency = config.baseCurrency,
+                exchangeRates = config.rates
+            ).map { result ->
+                val absoluteTransactionsWithBalance = result.getOrNull()
+                    ?: emptyList<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>()
+
+                // capToRecentFeed = true: full history for this account remains reachable via
+                // the tab's "History" action, which opens Records pre-filtered to this account.
+                val listState = TransactionFilterService.buildActivityFeedListState(
+                    scopeFilter = config.filter,
+                    absoluteHistory = absoluteTransactionsWithBalance,
+                    accounts = domain.accounts,
+                    categories = domain.categories,
+                    allTags = domain.tags,
+                    linkedTransactionIds = domain.links,
+                    baseCurrency = config.baseCurrency,
+                    exchangeRates = config.rates,
+                    groupingType = config.settings.groupBy,
+                    capToRecentFeed = true
+                )
+
+                AccountDetailUiState.Success(
                     profileId = profileId,
                     account = account,
-                    listState = TransactionListState(groups = emptyList(), isEmpty = true),
+                    listState = listState,
                     allCategories = domain.categories,
                     allTags = domain.tags,
                     baseCurrency = config.baseCurrency,
@@ -187,128 +231,66 @@ class AccountDetailViewModel @Inject constructor(
                     currentFilter = config.filter,
                     version = domain.version
                 )
-
-                // No hasLoadedRates gate: CurrencyService already degrades to the unconverted
-                // amount when a rate is missing, so transactions must still show up before rates
-                // are ever fetched (fresh install, or FX conversion disabled).
-                transactionUseCases.observeHistoryWithBalances(
-                    profileId = profileId,
-                    filter = TransactionFilter(
-                        accountIds = setOf(accountId),
-                        timelineRange = TimelineRange.AllTime(excludeFuture = false)
-                    ),
-                    baseCurrency = config.baseCurrency,
-                    exchangeRates = config.rates
-                ).map { result ->
-                    val absoluteTransactionsWithBalance = result.getOrNull()
-                        ?: emptyList<com.osscabinet.ossWallet.domain.model.TransactionWithBalance>()
-
-                    // Filtered transactions for the list tab
-                    val filteredTransactionsWithBalance =
-                        TransactionFilterService.filterTransactionsWithBalance(
-                            absoluteTransactionsWithBalance,
-                            config.filter
-                        )
-
-                    val listState = TimelineService.getGroupedData(
-                        transactions = filteredTransactionsWithBalance,
-                        absoluteHistory = absoluteTransactionsWithBalance,
-                        groupingType = config.settings.groupBy,
-                        accounts = domain.accounts,
-                        categories = domain.categories,
-                        allTags = domain.tags,
-                        baseCurrency = config.baseCurrency,
-                        exchangeRates = config.rates,
-                        linkedTransactionIds = domain.links
-                    ).let { TransactionListState(groups = it, isEmpty = it.isEmpty()) }
-
-                    AccountDetailUiState.Success(
-                        profileId = profileId,
-                        account = account,
-                        listState = listState,
-                        allCategories = domain.categories,
-                        allTags = domain.tags,
-                        baseCurrency = config.baseCurrency,
-                        exchangeRates = config.rates,
-                        showPlannedPayments = config.settings.showPlannedPayments,
-                        useNoteAsHeader = config.settings.useNoteAsHeader,
-                        currentFilter = config.filter,
-                        version = domain.version
-                    )
-                }
-                .onStart { emit(initialSuccess) }
             }
+            .onStart { emit(initialSuccess) }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(),
-            initialValue = AccountDetailUiState.Loading
-        )
 
-    private val _cardDataMap =
-        MutableStateFlow<PersistentMap<String, CardComputeState>>(persistentMapOf())
-    val cardDataMap: StateFlow<ImmutableMap<String, CardComputeState>> = _cardDataMap.asStateFlow()
+    /**
+     * Computes cardDataMap for the latest (listPipeline state, cardsConfig) pair and attaches it
+     * to that state. Living in its own flatMapLatest keyed on both inputs - rather than a
+     * separate permanent collector outside this chain - means a card-only change recomputes just
+     * the cards (cheap), while the whole subscription (list pipeline included) still shares one
+     * lifecycle: WhileSubscribed() below can actually cancel and restart it when the screen stops
+     * and resumes, instead of being pinned alive forever by an independent subscriber.
+     */
+    val uiState: StateFlow<AccountDetailUiState> = settingsRepository.currentProfileId
+        .flatMapLatest { profileId ->
+            combine(listPipeline(profileId), cardsConfig) { state, cards -> state to cards }
+                .flatMapLatest { (state, cards) ->
+                    if (state !is AccountDetailUiState.Success) return@flatMapLatest flowOf(state)
 
-    // Generation counter: guards against stale writes from CPU-bound children that run to
-    // completion after coroutineScope is cancelled (cooperative cancellation, no suspension points).
-    private val _computeGeneration = AtomicInteger(0)
+                    channelFlow {
+                        // Seed from persistent cache — short-circuits if already loaded by DashboardViewModel.
+                        try {
+                            cardRenderCache.awaitProfileLoaded(state.profileId, state.baseCurrency)
+                        } catch (_: CancellationException) {
+                            // Re-throw if this coroutine itself is being cancelled. If still active,
+                            // the Deferred was cancelled externally (e.g. invalidateProfile on
+                            // profile switch) — proceed with whatever snapshot is already in memory.
+                            coroutineContext.ensureActive()
+                        }
+                        val cachedSnapshot = cardRenderCache.getProfileSnapshot(state.profileId, state.baseCurrency)
 
-    init {
-        viewModelScope.launch {
-            combine(cardsConfig, uiState) { cards, state -> cards to state }
-                .collectLatest { (cards, state) ->
-                    if (state !is AccountDetailUiState.Success) {
-                        _cardDataMap.value = persistentMapOf()
-                        return@collectLatest
-                    }
-
-                    val myGen = _computeGeneration.incrementAndGet()
-
-                    // D2: Seed from persistent cache — short-circuits if already loaded by DashboardViewModel.
-                    try {
-                        cardRenderCache.awaitProfileLoaded(state.profileId, state.baseCurrency)
-                    } catch (_: CancellationException) {
-                        // Re-throw if this coroutine itself is being cancelled (cooperative cancellation
-                        // from collectLatest). If still active, the Deferred was cancelled externally
-                        // (e.g. invalidateProfile on profile switch) — proceed with empty snapshot.
-                        coroutineContext.ensureActive()
-                    }
-                    val cachedSnapshot = cardRenderCache.getProfileSnapshot(state.profileId, state.baseCurrency)
-
-                    // D2: Preserve existing Success/Error states to avoid shimmer-on-refresh flicker;
-                    // only new cards (not yet in prevMap) start as Loading.
-                    val prevMap = _cardDataMap.value
-                    _cardDataMap.value =
-                        persistentMapOf<String, CardComputeState>().builder().apply {
-                            cards.cards.forEach { c ->
-                                val cached = cachedSnapshot[c.cardId]
-                                put(
-                                    c.cardId,
-                                    prevMap[c.cardId] ?: if (cached != null) CardComputeState.Success(cached) else CardComputeState.Loading
-                                )
-                            }
-                        }.build()
-
-                    // AC8: Build inputs on Default — build hierarchy once per round
-                    val input = kotlinx.coroutines.withContext(dispatchers.default) {
-                        CardInput(
-                            profileId = state.profileId,
-                            transactionsVersion = state.version,
-                            accounts = listOf(state.account),
-                            categories = state.allCategories,
-                            tags = state.allTags,
-                            exchangeRates = state.exchangeRates,
-                            targetCurrency = state.account.currencyCode,
-                            filter = state.currentFilter,
-                            screenContext = ScreenContext.ACCOUNT_DETAIL,
-                            categoryHierarchy = CategoryHierarchyCache.build(state.allCategories)
+                        val localCardState = MutableStateFlow(
+                            persistentMapOf<String, CardComputeState>().builder().apply {
+                                cards.cards.forEach { c ->
+                                    val cached = cachedSnapshot[c.cardId]
+                                    put(
+                                        c.cardId,
+                                        if (cached != null) CardComputeState.Success(cached) else CardComputeState.Loading
+                                    )
+                                }
+                            }.build()
                         )
-                    }
+                        launch {
+                            localCardState.collect { cardMap -> send(state.copy(cardDataMap = cardMap)) }
+                        }
 
-                    // D1+P2: supervisorScope lets cards fail independently without cancelling siblings.
-                    // Children re-throw CancellationException so cooperative cancellation works correctly
-                    // when collectLatest cancels this block on a new emission.
-                    supervisorScope {
+                        val input = withContext(dispatchers.default) {
+                            CardInput(
+                                profileId = state.profileId,
+                                transactionsVersion = state.version,
+                                accounts = listOf(state.account),
+                                categories = state.allCategories,
+                                tags = state.allTags,
+                                exchangeRates = state.exchangeRates,
+                                targetCurrency = state.account.currencyCode,
+                                filter = state.currentFilter,
+                                screenContext = ScreenContext.ACCOUNT_DETAIL,
+                                categoryHierarchy = CategoryHierarchyCache.build(state.allCategories)
+                            )
+                        }
+
                         cards.cards.forEach { cardConfig ->
                             launch(dispatchers.default) {
                                 val result = try {
@@ -337,19 +319,17 @@ class AccountDetailViewModel @Inject constructor(
                                     )
                                 }
 
-                                // P1: check inside update{} to eliminate TOCTOU window.
-                                _cardDataMap.update { map ->
-                                    if (_computeGeneration.get() == myGen) map.putting(
-                                        cardConfig.cardId,
-                                        result
-                                    ) else map
-                                }
+                                localCardState.update { it.putting(cardConfig.cardId, result) }
                             }
                         }
                     }
                 }
         }
-    }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(),
+            initialValue = AccountDetailUiState.Loading
+        )
 }
 
 sealed class AccountDetailUiState {
@@ -365,7 +345,8 @@ sealed class AccountDetailUiState {
         val showPlannedPayments: Boolean = false,
         val useNoteAsHeader: Boolean = false,
         val currentFilter: TransactionFilter = TransactionFilter(),
-        val version: Long = 0L
+        val version: Long = 0L,
+        val cardDataMap: PersistentMap<String, CardComputeState> = persistentMapOf()
     ) : AccountDetailUiState()
 
     data class Error(val message: String) : AccountDetailUiState()
